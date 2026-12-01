@@ -33,6 +33,15 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 	return opts, nil
 }
 
+// hasBasicAuthPassword reports whether a -b value ("user:pass", the user may be
+// empty) sets a password. An empty -b, ":" or "user:" leave the web server
+// without a usable credential, so they must not satisfy a guard that requires
+// basic auth (-c, --catcher) — GHSA-q8c9-w8wx-m36c.
+func hasBasicAuthPassword(basicAuth string) bool {
+	_, pass, ok := strings.Cut(basicAuth, ":")
+	return ok && pass != ""
+}
+
 func Check(opts *options.Options) (*options.Options, error) {
 	if opts.ConfigFile != "" {
 		if opts.Webroot == filepath.Dir(opts.ConfigPath) {
@@ -85,14 +94,14 @@ func Check(opts *options.Options) (*options.Options, error) {
 	}
 
 	// Sanity check if cli mode is combined with auth and tls
-	if opts.CLI && (!opts.SSL || opts.BasicAuth == "") {
+	if opts.CLI && (!opts.SSL || !hasBasicAuthPassword(opts.BasicAuth)) {
 		if opts.CLI && (!opts.SSL || opts.CertAuth == "") {
 			logger.Fatal("With cli mode you need to enable basic/cert auth and tls for security reasons.")
 		}
 	}
 
 	// Sanity check if catcher mode is combined with auth and tls
-	if opts.Catcher && (!opts.SSL || opts.BasicAuth == "") {
+	if opts.Catcher && (!opts.SSL || !hasBasicAuthPassword(opts.BasicAuth)) {
 		if opts.Catcher && (!opts.SSL || opts.CertAuth == "") {
 			logger.Fatal("With catcher mode you need to enable basic/cert auth and tls for security reasons.")
 		}

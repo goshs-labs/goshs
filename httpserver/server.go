@@ -289,7 +289,7 @@ func (fs *FileServer) SetupMux(mux *CustomMux, what string) string {
 		}
 
 		// Enforce mode flags and the .goshs ACL on WebDAV verbs.
-		wdGuard := fs.webdavGuard(wdHandler)
+		wdGuard := untrustedContentMiddleware(fs.webdavGuard(wdHandler))
 
 		// Check Basic Auth and use middleware
 		if fs.User != "" || fs.Pass != "" {

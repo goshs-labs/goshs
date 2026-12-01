@@ -303,3 +303,13 @@ func TestPrintExample_HTTPServerEnabled(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, `"http_server": true`)
 }
+
+// TestLoadConfig_EmptyBasicAuthIsUnset is the regression for
+// GHSA-q8c9-w8wx-m36c: the -P template's empty auth fields must not become the
+// -b value ":" (which the -c/--catcher guards took for credentials).
+func TestLoadConfig_EmptyBasicAuthIsUnset(t *testing.T) {
+	path := writeTempConfig(t, Config{CLI: true, SSL: true, SelfSigned: true})
+	result, err := LoadConfig(&options.Options{ConfigFile: path})
+	require.NoError(t, err)
+	require.Equal(t, "", result.BasicAuth)
+}

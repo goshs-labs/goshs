@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -178,4 +179,76 @@ func TestHandleSetInfo_NoDeleteBlocksRenameClobber(t *testing.T) {
 	got, err := os.ReadFile(victim)
 	require.NoError(t, err)
 	require.Equal(t, []byte("VICTIM"), got, "destination contents must be preserved")
+}
+
+// basicInfoFrame builds an SMB2 SET_INFO FileBasicInformation request setting
+// LastAccessTime and LastWriteTime to t (CreationTime/ChangeTime left zero).
+func basicInfoFrame(hID uint64, t time.Time) []byte {
+	infoBuf := make([]byte, 40)
+	putWinTime(infoBuf, 8, t)
+	putWinTime(infoBuf, 16, t)
+
+	const bodyLen = 32
+	bufOff := 64 + bodyLen
+	buf := make([]byte, bufOff+len(infoBuf))
+	body := buf[64:]
+	body[2] = SMB2_0_INFO_FILE
+	body[3] = FileBasicInformation
+	putle32(body, 4, uint32(len(infoBuf)))
+	putle16(body, 8, uint16(bufOff))
+	putle64(body, 16+8, hID)
+	copy(buf[bufOff:], infoBuf)
+	return buf
+}
+
+// TestHandleSetInfo_ModeFlagsBlockChtimes is the regression for
+// GHSA-w845-8w5w-hgx5 / GHSA-f5r2-q83m-jwx8: SET_INFO FileBasicInformation must
+// not rewrite the timestamps of a pre-existing file under --no-delete or
+// --upload-only (FTP MFMT / SFTP Setstat are refused since GHSA-rqv7-6c67-mgjf).
+func TestHandleSetInfo_ModeFlagsBlockChtimes(t *testing.T) {
+	orig := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	forged := time.Date(1999, 12, 31, 23, 59, 59, 0, time.UTC)
+
+	for _, tc := range []struct {
+		name    string
+		srv     *SMBServer
+		created bool
+		denied  bool
+	}{
+		{"no-delete", &SMBServer{NoDelete: true}, false, true},
+		{"upload-only", &SMBServer{UploadOnly: true}, false, true},
+		{"no-delete own upload", &SMBServer{NoDelete: true}, true, false},
+		{"no flags", &SMBServer{}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "existing.txt")
+			require.NoError(t, os.WriteFile(path, []byte("X"), 0644))
+			require.NoError(t, os.Chtimes(path, orig, orig))
+			if tc.created {
+				tc.srv.newlyCreatedPaths.Store(path, struct{}{})
+			}
+
+			f, err := os.OpenFile(path, os.O_RDONLY, 0)
+			require.NoError(t, err)
+			defer f.Close()
+
+			cs := newConnState()
+			hID := cs.newHandleID()
+			cs.addHandle(&smbHandle{ID: hID, Path: path, File: f})
+
+			h := &smb2Hdr{Command: SMB2_SET_INFO}
+			resp := tc.srv.handleSetInfo(cs, h, basicInfoFrame(hID, forged))
+
+			fi, err := os.Stat(path)
+			require.NoError(t, err)
+			if tc.denied {
+				require.Equal(t, STATUS_ACCESS_DENIED, respStatus(resp))
+				require.True(t, fi.ModTime().Equal(orig), "mtime must be unchanged, got %v", fi.ModTime())
+			} else {
+				require.Equal(t, uint32(STATUS_SUCCESS), respStatus(resp))
+				require.True(t, fi.ModTime().Equal(forged), "mtime must be updated, got %v", fi.ModTime())
+			}
+		})
+	}
 }
