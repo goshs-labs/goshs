@@ -190,8 +190,8 @@ func Parse() (*Options, bool) {
 	flag.BoolVar(&opts.MDNS, "mdns", false, "Enable zeroconf mDNS registration")
 	flag.BoolVar(&opts.Invisible, "I", false, "Enable invisible mode")
 	flag.BoolVar(&opts.Invisible, "invisible", false, "Enable invisible mode")
-	flag.BoolVar(&opts.Tunnel, "t", false, "Enable tunnel")
-	flag.BoolVar(&opts.Tunnel, "tunnel", false, "Enable tunnel")
+	flag.BoolVar(&opts.Tunnel, "t", false, "Expose the web server on a public HTTPS URL (cloudflared if installed, else localhost.run)")
+	flag.BoolVar(&opts.Tunnel, "tunnel", false, "Expose the web server on a public HTTPS URL (cloudflared if installed, else localhost.run)")
 	flag.BoolVar(&opts.DNS, "dns", false, "Enable DNS server")
 	flag.BoolVar(&opts.DNS, "dns-server", false, "Enable DNS server")
 	flag.IntVar(&opts.DNSPort, "dns-port", 8053, "DNS server port")
@@ -297,7 +297,9 @@ Web server options:
   --catcher, -rc        Enable reverse shell catcher              (default: false)
   -e,  --embedded       Show embedded files in UI                 (default: false)
   -o,  --output         Write output to logfile                   (default: false)
-  -t,  --tunnel         Enable tunnel                             (default: false)
+  -t,  --tunnel         Public HTTPS URL via a Cloudflare quick   (default: false)
+                        tunnel if cloudflared is installed (fast),
+                        else localhost.run (slow)
 
 TLS options:
   -s,     --ssl           Use TLS

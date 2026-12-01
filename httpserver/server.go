@@ -36,10 +36,45 @@ import (
 // Shutdown gracefully stops the HTTP server, waiting up to ctx's deadline for
 // in-flight requests to complete.
 func (fs *FileServer) Shutdown(ctx context.Context) error {
+	if fs.tunnelCancel != nil {
+		fs.tunnelCancel()
+	}
 	if fs.httpServer == nil {
 		return nil
 	}
 	return fs.httpServer.Shutdown(ctx)
+}
+
+// TunnelURL returns the live public tunnel URL, or "" until the tunnel is up.
+func (fs *FileServer) TunnelURL() string {
+	u, _ := fs.tunnelURL.Load().(string)
+	return u
+}
+
+// startTunnel launches the public tunnel in the background. Free tunnel
+// domains rotate on every reconnect, so each new URL replaces the last.
+func (fs *FileServer) startTunnel() {
+	configDir, err := config.Dir()
+	if err != nil {
+		logger.Errorf("tunnel: cannot resolve config directory: %+v", err)
+		return
+	}
+	knownHostsFile := filepath.Join(configDir, "known_hosts")
+	ctx, cancel := context.WithCancel(context.Background())
+	fs.tunnelCancel = cancel
+	go func() {
+		err := tunnel.Run(ctx, fs.IP, fs.Port, fs.SSL, knownHostsFile, func(u string) {
+			fs.tunnelURL.Store(u)
+			logger.Infof("Public tunnel URL: %s", u)
+		})
+		if err != nil && !errors.Is(err, context.Canceled) {
+			// Only a localhost.run host key mismatch (possible MITM) ends the
+			// loop. Not Fatalf: under --tui that would exit behind the
+			// dashboard's back; nothing is exposed, so stop the tunnel only.
+			fs.tunnelURL.Store("")
+			logger.Errorf("tunnel: %v — tunnel disabled", err)
+		}
+	}()
 }
 
 // DropPrivs drops privileges to --user (unix only). The HTTP listener does this
@@ -435,26 +470,11 @@ func (fs *FileServer) Start(what string) {
 	// Print all embedded files as info to the console
 	fs.PrintEmbeddedFiles()
 
-	// Start tunnel if enabled
+	// Start tunnel if enabled. It runs in the background (cloudflared or
+	// localhost.run, reconnecting on drops) so a slow tunnel never delays
+	// serving; the URL is published via TunnelURL() once it is routable.
 	if fs.Tunnel {
-		configDir, err := config.Dir()
-		if err != nil {
-			logger.Errorf("tunnel: cannot resolve config directory: %+v", err)
-		} else {
-			knownHostsFile := filepath.Join(configDir, "known_hosts")
-			t, err := tunnel.Start(fs.IP, fs.Port, knownHostsFile)
-			if err != nil {
-				var mismatch *tunnel.HostKeyMismatchError
-				if errors.As(err, &mismatch) {
-					logger.Fatalf("tunnel: %v", mismatch)
-				}
-				logger.Errorf("error starting tunnel: %+v", err)
-			} else {
-				defer t.Close()
-				logger.Infof("Public tunnel URL: %s", t.PublicURL)
-				fs.TunnelURL = t.PublicURL
-			}
-		}
+		fs.startTunnel()
 	}
 
 	// Create SharedLinks map

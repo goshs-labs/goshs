@@ -19,7 +19,7 @@ func (fs *FileServer) handleInfo(w http.ResponseWriter) {
 			"fingerprint256":    fs.Fingerprint256,
 			"fingerprint1":      fs.Fingerprint1,
 			"tunnel":            fmt.Sprintf("%t", fs.Tunnel),
-			"tunnel-url":        fs.TunnelURL,
+			"tunnel-url":        fs.TunnelURL(),
 			"cli":               fmt.Sprintf("%t", fs.CLI),
 			"webdav-port":       fmt.Sprintf("%d", fs.WebdavPort),
 			"upload-folder":     fs.UploadFolder,

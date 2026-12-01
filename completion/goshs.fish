@@ -31,7 +31,7 @@ complete -c goshs -s c -l cli           -d 'Enable CLI (requires auth and TLS)'
 complete -c goshs -l catcher            -d 'Enable reverse shell catcher'
 complete -c goshs -s e -l embedded      -d 'Show embedded files in UI'
 complete -c goshs -s o -l output        -d 'Write output to logfile' -r -F
-complete -c goshs -s t -l tunnel        -d 'Enable tunnel'
+complete -c goshs -s t -l tunnel        -d 'Public HTTPS URL via cloudflared or localhost.run'
 
 # TLS
 complete -c goshs -s s -l ssl           -d 'Use TLS'

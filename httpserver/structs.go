@@ -1,10 +1,12 @@
 package httpserver
 
 import (
+	"context"
 	"html/template"
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"goshs.de/goshs/v2/catcher"
@@ -92,7 +94,8 @@ type FileServer struct {
 	MaxUpload         int64
 	SharedLinks       map[string]SharedLink
 	Tunnel            bool
-	TunnelURL         string
+	tunnelURL         atomic.Value // string; see TunnelURL()
+	tunnelCancel      context.CancelFunc
 	Options           *options.Options
 	CatcherMgr        *catcher.Manager
 	CSRFToken         string
