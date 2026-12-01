@@ -258,3 +258,15 @@ func TestFurtherProcessing_SMBWithPlaintextAllowed(t *testing.T) {
 	_, err := FurtherProcessing(opts)
 	require.NoError(t, err)
 }
+
+// TestHasBasicAuthPassword is the regression for GHSA-q8c9-w8wx-m36c: the
+// -c/--catcher guards must not accept a -b value that yields no password.
+func TestHasBasicAuthPassword(t *testing.T) {
+	require.True(t, hasBasicAuthPassword("user:pass"))
+	require.True(t, hasBasicAuthPassword(":pass"))
+	require.True(t, hasBasicAuthPassword("user:$2a$14$hash"))
+	require.False(t, hasBasicAuthPassword(""))
+	require.False(t, hasBasicAuthPassword(":"))
+	require.False(t, hasBasicAuthPassword("user:"))
+	require.False(t, hasBasicAuthPassword("user"))
+}

@@ -435,6 +435,21 @@ matching update.
   for nested uploads). They only applied the ACL *auth*, so a hidden file could be
   overwritten/replaced while every other path pretended it did not exist —
   **GHSA-jghp-446c-v7gp**. Tests: `httpserver/write_block_acl_test.go`.
+- **Served webroot files are untrusted content.** Any uploader (anonymous on open /
+  `--upload-only` deployments) can plant `.html`/`.svg`, so `sendFile` and WebDAV
+  GET/HEAD (`untrustedContentMiddleware`) send `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups …` — **never
+  `allow-same-origin`** — via `applyUntrustedContentHeaders` (`httpserver/untrusted.go`).
+  The document runs in an opaque origin: hosted PoC pages still execute, but calls back
+  to goshs carry `Origin: null` and fail `checkCSRF` / the ws `OriginPatterns` check.
+  PDFs are exempt (Chromium won't render a PDF in a sandboxed doc; preview iframe).
+  Inline serving without this was stored XSS → origin takeover, **GHSA-7768-5mfg-ph68**.
+  Tests: `httpserver/untrusted_test.go`. Keep `checkCSRF` rejecting `Origin: null`.
+- **`-c` and `--catcher` require a real password**, not a non-empty `-b`:
+  `sanity.hasBasicAuthPassword` (`-b ':'` / `'user:'` fail), and `config.LoadConfig`
+  leaves `BasicAuth` empty when both config auth fields are empty (it used to join them
+  into `":"`, which passed the guard and ran the command feature unauthenticated) —
+  **GHSA-q8c9-w8wx-m36c**. Tests: `sanity/checks_test.go`, `config/config_test.go`.
 - The rogue protocol servers (SMB/LDAP/SMTP/DNS) capture credentials/NTLM by design;
   changes there have real security impact.
 - **`--no-delete` / `--upload-only` mean "no destruction of existing content" across
@@ -454,7 +469,9 @@ matching update.
   `SITE CHMOD`/`MFMT`), and SFTP `cmdFile` refuses a `Setstat` carrying the permissions
   attribute under `NoDelete` (upload-only SFTP refuses all Filecmd) — `chmod 000 /` took
   the whole share down persistently, **GHSA-rqv7-6c67-mgjf**. Tests: `ftpserver/modeflags_test.go` (incl. a raw-protocol E2E
-  REST+STOR), `sftpserver/handler_test.go`. SMB routes all four of its sinks — WRITE opcode (`handleWrite`), overwrite
+  REST+STOR), `sftpserver/handler_test.go`. SMB's `SET_INFO FileBasicInformation` (chtimes) also checks `protectExisting`
+  (inside the "times present" branch, so all-zero no-op requests still succeed) —
+  **GHSA-w845-8w5w-hgx5** (dup **GHSA-f5r2-q83m-jwx8**), incomplete fix of rqv7. SMB routes all four of its sinks — WRITE opcode (`handleWrite`), overwrite
   dispositions + `Truncate` (`handleCreate`/`handleSetInfo`), and `FileRenameInformation`
   — through `SMBServer.protectExisting(localPath)`, which returns true only when a flag
   is set **and** the path is not in `newlyCreatedPaths` (so the operator's own

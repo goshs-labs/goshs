@@ -136,7 +136,13 @@ func LoadConfig(opts *options.Options) (*options.Options, error) {
 	opts.LEEmail = cfg.LetsEncryptEmail
 	opts.LEHTTPPort = cfg.LetsEncryptHTTPPort
 	opts.LETLSPort = cfg.LetsEncryptTLSPort
-	opts.BasicAuth = cfg.AuthUsername + ":" + cfg.AuthPassword
+	// Both fields empty (the -P template's default) means no basic auth. Joining
+	// them anyway gave ":", which the -c/--catcher guards took for configured
+	// credentials (GHSA-q8c9-w8wx-m36c).
+	opts.BasicAuth = ""
+	if cfg.AuthUsername != "" || cfg.AuthPassword != "" {
+		opts.BasicAuth = cfg.AuthUsername + ":" + cfg.AuthPassword
+	}
 	opts.CertAuth = cfg.CertificateAuth
 	opts.WebDav = cfg.Webdav
 	opts.WebDavPort = cfg.WebdavPort

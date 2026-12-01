@@ -2279,6 +2279,15 @@ func (s *SMBServer) handleSetInfo(cs *connState, h *smb2Hdr, buf []byte) []byte 
 			atime := fromWinTime(le64(infoBuf, 8))
 			mtime := fromWinTime(le64(infoBuf, 16))
 			if !atime.IsZero() || !mtime.IsZero() {
+				// NO-DELETE / UPLOAD-ONLY: chtimes on a pre-existing file is a
+				// metadata change, refused like FTP MFMT / SFTP Setstat
+				// (GHSA-w845-8w5w-hgx5 / GHSA-f5r2-q83m-jwx8). Kept inside the
+				// "times present" branch so all-zero "no change" requests and
+				// timestamp fix-ups on the client's own uploads still succeed.
+				if s.protectExisting(handle.Path) {
+					logger.Debugf("SMB: SET_INFO FileBasicInformation denied (no-delete/upload-only) %s", handle.Path)
+					return errResp(h, STATUS_ACCESS_DENIED)
+				}
 				cur, err := os.Stat(handle.Path)
 				if err != nil {
 					return errResp(h, STATUS_ACCESS_DENIED)
