@@ -437,9 +437,11 @@ matching update.
   **GHSA-jghp-446c-v7gp**. Tests: `httpserver/write_block_acl_test.go`.
 - **Served webroot files are untrusted content.** Any uploader (anonymous on open /
   `--upload-only` deployments) can plant `.html`/`.svg`, so `sendFile` and WebDAV
-  GET/HEAD (`untrustedContentMiddleware`) send `X-Content-Type-Options: nosniff` and
+  GET/HEAD (`untrustedContentMiddleware`) send
   `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups …` — **never
   `allow-same-origin`** — via `applyUntrustedContentHeaders` (`httpserver/untrusted.go`).
+  **Do not add `nosniff`**: the CSP already covers sniffed content, and nosniff makes
+  browsers block `<script src>` payloads served extensionless / as `.txt` / polyglots.
   The document runs in an opaque origin: hosted PoC pages still execute, but calls back
   to goshs carry `Origin: null` and fail `checkCSRF` / the ws `OriginPatterns` check.
   PDFs are exempt (Chromium won't render a PDF in a sandboxed doc; preview iframe).

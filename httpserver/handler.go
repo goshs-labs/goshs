@@ -835,7 +835,7 @@ func (fs *FileServer) sendFile(w http.ResponseWriter, req *http.Request, file *o
 	} else {
 		w.Header().Set("Content-Type", utils.MimeByExtension(stat.Name()))
 	}
-	// Webroot files are untrusted content: nosniff + sandbox CSP so an uploaded
+	// Webroot files are untrusted content: sandbox CSP so an uploaded
 	// .html/.svg cannot script the goshs origin (GHSA-7768-5mfg-ph68).
 	applyUntrustedContentHeaders(w.Header())
 

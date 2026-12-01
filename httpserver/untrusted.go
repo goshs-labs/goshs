@@ -17,12 +17,16 @@ import (
 // checkCSRF and the websocket origin check, and no goshs response is readable.
 const untrustedContentCSP = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
 
-// applyUntrustedContentHeaders sets nosniff and the sandbox CSP for a served
-// file whose Content-Type is already in h. PDFs are exempt: Chromium refuses to
-// render a PDF in a sandboxed document (it would break the preview iframe), and
-// its viewer does not execute in the serving origin anyway.
+// applyUntrustedContentHeaders sets the sandbox CSP for a served file whose
+// Content-Type is already in h. PDFs are exempt: Chromium refuses to render a
+// PDF in a sandboxed document (it would break the preview iframe), and its
+// viewer does not execute in the serving origin anyway.
+//
+// Deliberately no `X-Content-Type-Options: nosniff`: the CSP already covers
+// every non-PDF response (incl. ones a browser sniffs as HTML), and nosniff
+// would make browsers refuse `<script src>` loads of extensionless / .txt /
+// polyglot payloads — a core pentest use of goshs.
 func applyUntrustedContentHeaders(h http.Header) {
-	h.Set("X-Content-Type-Options", "nosniff")
 	if mt, _, _ := mime.ParseMediaType(h.Get("Content-Type")); mt == "application/pdf" {
 		return
 	}

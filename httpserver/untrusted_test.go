@@ -36,7 +36,8 @@ func TestSendFile_UntrustedContentHeaders(t *testing.T) {
 				w := httptest.NewRecorder()
 				fs.handler(w, r)
 				require.Equal(t, http.StatusOK, w.Code)
-				require.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
+				// nosniff would block <script src> payloads served as .txt / extensionless.
+				require.Empty(t, w.Header().Get("X-Content-Type-Options"))
 				csp := w.Header().Get("Content-Security-Policy")
 				if name == "doc.pdf" && q == "" {
 					require.Empty(t, csp, "PDF must stay renderable in the preview iframe")
@@ -56,7 +57,7 @@ func TestUntrustedContentMiddleware_WebDAV(t *testing.T) {
 	for _, m := range []string{http.MethodGet, http.MethodHead} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(m, "/x", nil))
-		require.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
+		require.Empty(t, w.Header().Get("X-Content-Type-Options"))
 		require.Contains(t, w.Header().Get("Content-Security-Policy"), "sandbox")
 	}
 	w := httptest.NewRecorder()
