@@ -178,7 +178,7 @@ func StartAll(opts *options.Options) (*Servers, error) {
 		Shutdown:  shutdown,
 		Hub:       hub,
 		Catcher:   httpSrv.CatcherMgr,
-		TunnelURL: func() string { return httpSrv.TunnelURL },
+		TunnelURL: httpSrv.TunnelURL,
 		Chat:      ch,
 	}, nil
 }

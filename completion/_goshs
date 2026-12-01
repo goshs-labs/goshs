@@ -30,7 +30,7 @@ _goshs() {
         '--catcher[Enable reverse shell catcher]' \
         '(-e --embedded)'{-e,--embedded}'[Show embedded files in UI]' \
         '(-o --output)'{-o,--output}'[Write output to logfile]:file:_files' \
-        '(-t --tunnel)'{-t,--tunnel}'[Enable tunnel]' \
+        '(-t --tunnel)'{-t,--tunnel}'[Public HTTPS URL via cloudflared or localhost.run]' \
         '(-s --ssl)'{-s,--ssl}'[Use TLS]' \
         '(-ss --self-signed)'{-ss,--self-signed}'[Use a self-signed certificate]' \
         '(-sk --server-key)'{-sk,--server-key}'[Path to server key]:file:_files' \

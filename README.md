@@ -71,7 +71,7 @@ For a detailed documentation go to [docs.goshs.de](https://docs.goshs.de)
 | 🔗 **Share Links** | Token-based sharing, download limit, time limit |
 | 🎯 **Collaboration / CTF** | Live team chat (markdown, emoji + `:shortcodes:` autosuggest, image paste, file upload, reactions, message edit, optional disk persistence — shared web ↔ TUI), DNS server, SMTP server, SMB NTLM hash capture + cracking, LDAP credential capture + NTLM hash cracking (JNDI mode for Log4Shell), redirect endpoint, Rev Shell Catcher + Payload generator |
 | 🧩 **Payload Templating** | Render `{{.LHOST}}`/`{{.LPORT}}` + custom `--tpl-var` values into served files on demand (`?tpl`) |
-| 🔔 **Integration** | Webhooks, tunnel via localhost.run, config file, JSON API, mDNS |
+| 🔔 **Integration** | Webhooks, tunnel via Cloudflare (cloudflared) or localhost.run, config file, JSON API, mDNS |
 | 🖥️ **TUI Dashboard** | Interactive full-screen terminal dashboard; live panes for HTTP, DNS, SMB, LDAP, SMTP, reverse shells and team chat; attach and upgrade shells from the terminal |
 | 🛠️ **Misc** | Dark/light themes, team chat, self-update, log output, embed files, drop privileges |
 
