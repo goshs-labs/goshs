@@ -36,3 +36,17 @@ func TestAuthUser_Plaintext(t *testing.T) {
 	_, err = d.AuthUser(fakeClientContext{}, "operator", "wrong")
 	require.Error(t, err)
 }
+
+// Regression test for GHSA-826r-wj9m-pgcv: with certificate auth (-ca) and no
+// -b, FTP accepted any username and password.
+func TestAuthUser_GlobalAuthWithoutCredentials(t *testing.T) {
+	d := &mainDriver{srv: &FTPServer{Webhook: *webhook.Register(false, "", "discord", nil), Root: t.TempDir(), GlobalAuth: true}}
+	for _, c := range [][2]string{{"anonymous", "x"}, {"", ""}, {"whoever", "anything"}} {
+		_, err := d.AuthUser(fakeClientContext{}, c[0], c[1])
+		require.Error(t, err, "login %q must be refused", c[0])
+	}
+
+	open := &mainDriver{srv: &FTPServer{Webhook: *webhook.Register(false, "", "discord", nil), Root: t.TempDir()}}
+	_, err := open.AuthUser(fakeClientContext{}, "anonymous", "x")
+	require.NoError(t, err, "without any auth configured FTP stays open")
+}

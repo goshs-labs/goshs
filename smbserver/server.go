@@ -31,6 +31,10 @@ type SMBServer struct {
 	Username   string // username for authentication
 	Password   string // password for authentication
 	Domain     string // domain for authentication
+	// GlobalAuth is set when the operator protected goshs with -b or -ca. With
+	// -ca alone there are no SMB credentials, but the share must still not fall
+	// back to open mode (GHSA-826r-wj9m-pgcv); every login is then refused.
+	GlobalAuth bool
 	ReadOnly   bool
 	UploadOnly bool
 	NoDelete   bool
@@ -63,6 +67,12 @@ type SMBServer struct {
 	pendingFire bool // a dir change fired before any watch was registered
 }
 
+// authRequired reports whether SMB must verify credentials instead of running
+// in open (accept-anything) mode.
+func (s *SMBServer) authRequired() bool {
+	return s.Username != "" || s.Password != "" || s.GlobalAuth
+}
+
 // ── Entry point ────────────────────────────────────────────────────────────
 
 func NewSMBServer(opts *options.Options, hub *ws.Hub, webHook *webhook.Webhook) *SMBServer {
@@ -75,6 +85,7 @@ func NewSMBServer(opts *options.Options, hub *ws.Hub, webHook *webhook.Webhook) 
 		Username:   opts.Username,
 		Password:   opts.Password,
 		Domain:     strings.ToUpper(opts.SMBDomain),
+		GlobalAuth: opts.BasicAuth != "" || opts.CertAuth != "",
 		ReadOnly:   opts.ReadOnly,
 		UploadOnly: opts.UploadOnly,
 		NoDelete:   opts.NoDelete,
@@ -531,7 +542,7 @@ func (s *SMBServer) handleSessionSetup(cs *connState, h *smb2Hdr, buf []byte, re
 	// ── Pure anonymous: empty security blob ───────────────────────────────────
 	// Some clients (older smbclient, some fuse mounts) send zero bytes.
 	if len(secBlob) == 0 {
-		if s.Username != "" || s.Password != "" {
+		if s.authRequired() {
 			return errResp(h, STATUS_LOGON_FAILURE)
 		}
 		sess := s.getOrCreateSession(cs, h.SessionID)
@@ -665,7 +676,7 @@ func (s *SMBServer) handleSessionSetup(cs *connState, h *smb2Hdr, buf []byte, re
 		// Clients send this for anonymous access even after the full NTLM
 		// handshake (e.g. Nautilus with no credentials, smbclient with no -U).
 		if len(ntlmToken) < 24 || captured.Username == "" {
-			if s.Username != "" || s.Password != "" {
+			if s.authRequired() {
 				logger.Debugf("SMB: null session rejected (auth mode)")
 				return errResp(h, STATUS_LOGON_FAILURE)
 			}
@@ -746,7 +757,12 @@ func (s *SMBServer) handleSessionSetup(cs *connState, h *smb2Hdr, buf []byte, re
 		// effectiveDomain tracks which domain string produced a valid response,
 		// so we use the same one when deriving the session signing key.
 		effectiveDomain := captured.Domain
-		if s.Username != "" || s.Password != "" {
+		if s.authRequired() {
+			// Global auth without SMB credentials (-ca only): nothing can match.
+			if s.Username == "" && s.Password == "" {
+				logger.Debugf("SMB: login rejected: global auth configured but no SMB credentials (-b) set")
+				return errResp(h, STATUS_LOGON_FAILURE)
+			}
 			// Auth mode: check username and password.
 			// Do NOT check domain — clients send WORKGROUP, ".", or anything else.
 			if !strings.EqualFold(captured.Username, s.Username) {

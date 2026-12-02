@@ -324,6 +324,7 @@ FTP/SFTP server options:
 TFTP server options:
   -tftp, --tftp-server          Activate TFTP server capabilities         (default: false)
   -tftp-port                    The port TFTP listens on                  (default: 69)
+                                TFTP cannot authenticate, so it is refused with -b / -ca
 
 SMB server options:
   -smb                        Activate SMB server capabilities         (default: false)

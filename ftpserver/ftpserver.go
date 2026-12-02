@@ -22,11 +22,15 @@ import (
 )
 
 type FTPServer struct {
-	IP         string
-	Port       int
-	Root       string
-	Username   string
-	Password   string
+	IP       string
+	Port     int
+	Root     string
+	Username string
+	Password string
+	// GlobalAuth is set when the operator protected goshs with -b or -ca. With
+	// -ca alone there are no FTP credentials, but FTP must still not accept any
+	// login (GHSA-826r-wj9m-pgcv); every login is then refused.
+	GlobalAuth bool
 	ReadOnly   bool
 	UploadOnly bool
 	NoDelete   bool
@@ -47,6 +51,7 @@ func NewFTPServer(opts *options.Options, wl *httpserver.Whitelist, wh webhook.We
 		Root:       opts.Webroot,
 		Username:   opts.Username,
 		Password:   opts.Password,
+		GlobalAuth: opts.BasicAuth != "" || opts.CertAuth != "",
 		ReadOnly:   opts.ReadOnly,
 		UploadOnly: opts.UploadOnly,
 		NoDelete:   opts.NoDelete,
@@ -122,7 +127,13 @@ func (d *mainDriver) ClientDisconnected(cc ftplib.ClientContext) {
 }
 
 func (d *mainDriver) AuthUser(cc ftplib.ClientContext, user, pass string) (ftplib.ClientDriver, error) {
-	if d.srv.Username != "" || d.srv.Password != "" {
+	if d.srv.Username != "" || d.srv.Password != "" || d.srv.GlobalAuth {
+		if d.srv.Username == "" && d.srv.Password == "" {
+			// Global auth (-ca) without FTP credentials: nothing can match.
+			logger.Warnf("[FTP] Auth refused for user '%s' from %s: global auth configured but no FTP credentials (-b) set", user, cc.RemoteAddr())
+			d.srv.HandleWebhookSend("AUTH", user, cc.RemoteAddr().String(), true)
+			return nil, fmt.Errorf("invalid credentials")
+		}
 		userOK := subtle.ConstantTimeCompare([]byte(user), []byte(d.srv.Username)) == 1
 		// -b may carry a bcrypt hash; compare against it rather than treating
 		// the hash string as the password (GHSA-qjjr-pc25-pj69).

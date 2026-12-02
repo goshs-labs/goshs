@@ -447,6 +447,16 @@ matching update.
   PDFs are exempt (Chromium won't render a PDF in a sandboxed doc; preview iframe).
   Inline serving without this was stored XSS → origin takeover, **GHSA-7768-5mfg-ph68**.
   Tests: `httpserver/untrusted_test.go`. Keep `checkCSRF` rejecting `Origin: null`.
+- **Global auth (`-b` / `-ca`) must cover every protocol that serves the webroot.**
+  TFTP has no credential field and `-ca` (TLS client certs) only reaches the HTTP/WebDAV
+  listeners, so with `-b` TFTP served/accepted writes anonymously, and with `-ca` alone
+  FTP and SMB fell back to open (accept-anything) mode — **GHSA-826r-wj9m-pgcv**.
+  `sanity.Check` now refuses `-tftp` with `-b`/`-ca`, and `-ftp` (plain)/`-smb` with
+  `-ca` unless `-b` has a real password. Defence in depth: `GlobalAuth` on
+  `TFTPServer` (deny every RRQ/WRQ), `FTPServer` and `SMBServer` (`authRequired()`;
+  global auth with no protocol credentials refuses every login). Tests:
+  `sanity/checks_test.go`, `{tftpserver,smbserver}/global_auth_test.go`,
+  `ftpserver/auth_test.go`. A new credential-less protocol must refuse global auth too.
 - **`-c` and `--catcher` require a real password**, not a non-empty `-b`:
   `sanity.hasBasicAuthPassword` (`-b ':'` / `'user:'` fail), and `config.LoadConfig`
   leaves `BasicAuth` empty when both config auth fields are empty (it used to join them

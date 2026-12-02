@@ -270,3 +270,31 @@ func TestHasBasicAuthPassword(t *testing.T) {
 	require.False(t, hasBasicAuthPassword("user:"))
 	require.False(t, hasBasicAuthPassword("user"))
 }
+
+// Regression tests for GHSA-826r-wj9m-pgcv: global auth (-b / -ca) must not be
+// combined with protocols that would serve the webroot without it.
+func TestCheck_GlobalAuthCoversAllProtocols(t *testing.T) {
+	refused := []*options.Options{
+		{TFTP: true, BasicAuth: "op:pass"},
+		{TFTP: true, CertAuth: "ca.pem", SSL: true},
+		{TFTP: true, BasicAuth: "op:pass", CertAuth: "ca.pem", SSL: true},
+		{FTP: true, CertAuth: "ca.pem", SSL: true},
+		{SMB: true, CertAuth: "ca.pem", SSL: true},
+		{FTP: true, CertAuth: "ca.pem", SSL: true, BasicAuth: "op:"},
+	}
+	for _, o := range refused {
+		_, err := Check(o)
+		require.Error(t, err, "%+v", *o)
+	}
+
+	allowed := []*options.Options{
+		{TFTP: true},
+		{FTP: true, CertAuth: "ca.pem", SSL: true, BasicAuth: "op:pass"},
+		{SMB: true, CertAuth: "ca.pem", SSL: true, BasicAuth: "op:pass"},
+		{FTP: true, BasicAuth: "op:pass"},
+	}
+	for _, o := range allowed {
+		_, err := Check(o)
+		require.NoError(t, err, "%+v", *o)
+	}
+}
