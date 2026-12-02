@@ -88,6 +88,22 @@ func Check(opts *options.Options) (*options.Options, error) {
 		}
 	}
 
+	// Global authentication (-b / -ca) must cover every protocol that serves the
+	// webroot (GHSA-826r-wj9m-pgcv). TFTP carries no credentials at all, so it
+	// cannot honour either; -ca is TLS client-cert auth and only reaches the
+	// HTTP/WebDAV listeners, so FTP and SMB need -b to authenticate anyone.
+	if opts.TFTP && (opts.BasicAuth != "" || opts.CertAuth != "") {
+		return opts, fmt.Errorf("-tftp cannot be combined with authentication (-b / -ca): TFTP has no way to authenticate clients and would serve the protected webroot anonymously")
+	}
+	if opts.CertAuth != "" && !hasBasicAuthPassword(opts.BasicAuth) {
+		if opts.FTP && !opts.FTPSFTPMode {
+			return opts, fmt.Errorf("-ca only authenticates HTTP/WebDAV clients: -ftp also needs -b 'user:pass', or it would serve the webroot to anyone")
+		}
+		if opts.SMB {
+			return opts, fmt.Errorf("-ca only authenticates HTTP/WebDAV clients: -smb also needs -b 'user:pass', or it would serve the webroot to anyone")
+		}
+	}
+
 	// Sanity check for upload only vs read only
 	if opts.UploadOnly && opts.ReadOnly {
 		logger.Fatal("You can only select either 'upload only' or 'read only', not both.")

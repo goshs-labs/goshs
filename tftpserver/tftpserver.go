@@ -70,6 +70,11 @@ type TFTPServer struct {
 	NoDelete   bool
 	Webhook    webhook.Webhook
 	Whitelist  *httpserver.Whitelist
+	// GlobalAuth is set when the operator protected the server with -b or -ca.
+	// TFTP carries no credentials, so it cannot satisfy that requirement and
+	// must refuse every transfer (GHSA-826r-wj9m-pgcv). sanity.Check already
+	// refuses -tftp with global auth; this is defence in depth.
+	GlobalAuth bool
 
 	acl *httpserver.ProtocolACL // per-folder .goshs ACL enforcement (GHSA-q8gg-q2wc-w52g)
 
@@ -93,6 +98,7 @@ func NewTFTPServer(opts *options.Options, wl *httpserver.Whitelist, wh webhook.W
 		NoDelete:   opts.NoDelete,
 		Webhook:    wh,
 		Whitelist:  wl,
+		GlobalAuth: opts.BasicAuth != "" || opts.CertAuth != "",
 		acl:        httpserver.NewProtocolACL(opts.Webroot),
 	}
 }
@@ -164,6 +170,16 @@ func (s *TFTPServer) handleRequest(req []byte, client *net.UDPAddr) {
 		logger.Warnf("[TFTP] [WHITELIST] Access denied for %s", client.IP)
 		s.HandleWebhookSend("REQUEST", "", client.IP.String(), true)
 		// Reply on a throwaway socket so the client sees the denial.
+		if conn, err := newTransferConn(); err == nil {
+			_, _ = conn.WriteToUDP(buildError(errAccessViolation, "access denied"), client)
+			_ = conn.Close()
+		}
+		return
+	}
+
+	if s.GlobalAuth {
+		logger.Warnf("[TFTP] Access denied for %s: global authentication is configured and TFTP cannot authenticate", client.IP)
+		s.HandleWebhookSend("REQUEST", "", client.IP.String(), true)
 		if conn, err := newTransferConn(); err == nil {
 			_, _ = conn.WriteToUDP(buildError(errAccessViolation, "access denied"), client)
 			_ = conn.Close()
