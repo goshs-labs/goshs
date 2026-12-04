@@ -457,6 +457,18 @@ matching update.
   global auth with no protocol credentials refuses every login). Tests:
   `sanity/checks_test.go`, `{tftpserver,smbserver}/global_auth_test.go`,
   `ftpserver/auth_test.go`. A new credential-less protocol must refuse global auth too.
+- **The `-ipw` IP whitelist must cover every protocol that serves the webroot.**
+  `server.StartAll` builds one `*httpserver.Whitelist` and passes it to HTTP/WebDAV
+  (`IPWhitelistMiddleware`), FTP (`ClientConnected`), SFTP, TFTP (`handleRequest`) and
+  SMB (`SMBServer.allowedPeer`, checked in the `Start()` accept loop, which closes the
+  connection before any SMB parsing). SMB never received it, so any host had full
+  read/write over SMB while HTTP/FTP returned 403 — **GHSA-56r8-c6f2-jxhp**
+  (`smbserver/whitelist_test.go`). This means under `-ipw` SMB hash capture works only
+  from whitelisted hosts. A malformed `-ipw` is now a fatal startup error
+  (`registerWhitelistWebhook` returns it): it used to warn and pass a `nil` whitelist,
+  so HTTP/FTP panicked per request and a nil-tolerant check would fail open. The pure
+  capture servers (DNS/LDAP/SMTP) do not serve the webroot and are deliberately not
+  whitelisted. A new webroot-serving protocol must take `wl` too.
 - **`-c` and `--catcher` require a real password**, not a non-empty `-b`:
   `sanity.hasBasicAuthPassword` (`-b ':'` / `'user:'` fail), and `config.LoadConfig`
   leaves `BasicAuth` empty when both config auth fields are empty (it used to join them
