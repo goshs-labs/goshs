@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 
 	"goshs.de/goshs/v2/catcher"
@@ -52,7 +53,10 @@ func StartAll(opts *options.Options) (*Servers, error) {
 	go hub.Run()
 
 	// Whitelist and Webhook
-	wl, wh := registerWhitelistWebhook(opts)
+	wl, wh, err := registerWhitelistWebhook(opts)
+	if err != nil {
+		return nil, err
+	}
 
 	// http — bind synchronously so a port conflict is reported to the caller
 	// (and, under --tui, before the dashboard takes over the terminal) instead
@@ -104,7 +108,7 @@ func StartAll(opts *options.Options) (*Servers, error) {
 	}
 
 	if opts.SMB {
-		smbServer := smbserver.NewSMBServer(opts, hub, wh)
+		smbServer := smbserver.NewSMBServer(opts, wl, hub, wh)
 		if err := smbServer.Bind(); err != nil {
 			return nil, err
 		}
@@ -183,7 +187,7 @@ func StartAll(opts *options.Options) (*Servers, error) {
 	}, nil
 }
 
-func registerWhitelistWebhook(opts *options.Options) (wl *httpserver.Whitelist, wh *webhook.Webhook) {
+func registerWhitelistWebhook(opts *options.Options) (wl *httpserver.Whitelist, wh *webhook.Webhook, err error) {
 	// Parse IP whitelist
 	enabled := false
 	if opts.Whitelist != "" {
@@ -192,13 +196,15 @@ func registerWhitelistWebhook(opts *options.Options) (wl *httpserver.Whitelist, 
 	}
 
 	// Register Whitelist
-	wl, err := httpserver.NewIPWhitelist(opts.Whitelist, enabled, opts.TrustedProxies)
+	// A parse error is fatal: a nil whitelist would leave every protocol
+	// either crashing per request or, worse, open to every host.
+	wl, err = httpserver.NewIPWhitelist(opts.Whitelist, enabled, opts.TrustedProxies)
 	if err != nil {
-		logger.Warnf("Error parsing IP whitelist: %+v", err)
+		return nil, nil, fmt.Errorf("error parsing IP whitelist: %w", err)
 	}
 
 	// Register webhook
 	webh := webhook.Register(opts.WebhookEnabled, opts.WebhookURL, opts.WebhookProvider, opts.WebhookEventsParsed)
 
-	return wl, webh
+	return wl, webh, nil
 }

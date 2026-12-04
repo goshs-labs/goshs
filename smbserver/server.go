@@ -41,6 +41,10 @@ type SMBServer struct {
 	Wordlist   string // optional wordlist path for quick hash cracking
 	Hub        *ws.Hub
 	WebHook    *webhook.Webhook
+	// Whitelist is the global -ipw list. SMB serves the webroot, so it must
+	// refuse non-whitelisted peers like HTTP/FTP/SFTP/TFTP do
+	// (GHSA-56r8-c6f2-jxhp). nil means no whitelist.
+	Whitelist *httpserver.Whitelist
 
 	acl *httpserver.ProtocolACL // per-folder .goshs ACL enforcement (GHSA-q8gg-q2wc-w52g)
 
@@ -75,7 +79,7 @@ func (s *SMBServer) authRequired() bool {
 
 // ── Entry point ────────────────────────────────────────────────────────────
 
-func NewSMBServer(opts *options.Options, hub *ws.Hub, webHook *webhook.Webhook) *SMBServer {
+func NewSMBServer(opts *options.Options, wl *httpserver.Whitelist, hub *ws.Hub, webHook *webhook.Webhook) *SMBServer {
 	return &SMBServer{
 		IP:         opts.IP,
 		Port:       opts.SMBPort,
@@ -92,6 +96,7 @@ func NewSMBServer(opts *options.Options, hub *ws.Hub, webHook *webhook.Webhook) 
 		Wordlist:   opts.SMBWordlist,
 		Hub:        hub,
 		WebHook:    webHook,
+		Whitelist:  wl,
 		acl:        httpserver.NewProtocolACL(opts.Webroot),
 	}
 }
@@ -135,8 +140,25 @@ func (s *SMBServer) Start() {
 		if err != nil {
 			continue
 		}
+		if !s.allowedPeer(conn.RemoteAddr()) {
+			logger.Warnf("SMB: [WHITELIST] Access denied for %s", conn.RemoteAddr())
+			_ = conn.Close()
+			continue
+		}
 		go s.handleConn(conn)
 	}
+}
+
+// allowedPeer reports whether addr passes the global -ipw whitelist.
+func (s *SMBServer) allowedPeer(addr net.Addr) bool {
+	if s.Whitelist == nil || !s.Whitelist.Enabled {
+		return true
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		host = addr.String()
+	}
+	return s.Whitelist.IsAllowed(host)
 }
 
 // ── Server-wide session management ─────────────────────────────────────────
