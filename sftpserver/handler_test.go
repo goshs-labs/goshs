@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/pkg/sftp"
 	"github.com/stretchr/testify/require"
@@ -666,13 +667,20 @@ func TestUploadOnlyHandler_BlocksOverwrite(t *testing.T) {
 
 // ─── GHSA-rqv7-6c67-mgjf: --no-delete must refuse SETSTAT permission changes ─
 
-func setstatMode(path string, mode uint32) *sftp.Request {
-	return &sftp.Request{
-		Method:   "Setstat",
-		Filepath: path,
-		Flags:    0x00000004, // SSH_FILEXFER_ATTR_PERMISSIONS
-		Attrs:    []byte{byte(mode >> 24), byte(mode >> 16), byte(mode >> 8), byte(mode)},
-	}
+// pipeClient serves h through a real sftp.RequestServer over an in-memory pipe
+// and returns a client for it. SETSTAT must go through the packet parser:
+// since pkg/sftp v1.13.13 Request.AttrFlags()/Attributes() read an unexported
+// field that only the parser fills, so a hand-built &sftp.Request{Flags: …}
+// looks like it carries no attributes at all.
+func pipeClient(t *testing.T, h *DefaultHandler) *sftp.Client {
+	t.Helper()
+	srvConn, cliConn := net.Pipe()
+	rs := sftp.NewRequestServer(srvConn, sftp.Handlers{FileGet: h, FilePut: h, FileCmd: h, FileList: h})
+	go func() { _ = rs.Serve() }()
+	c, err := sftp.NewClientPipe(cliConn, cliConn)
+	require.NoError(t, err)
+	t.Cleanup(func() { c.Close(); rs.Close() })
+	return c
 }
 
 func TestDefaultHandler_NoDelete_BlocksChmod(t *testing.T) {
@@ -681,10 +689,10 @@ func TestDefaultHandler_NoDelete_BlocksChmod(t *testing.T) {
 	require.NoError(t, os.WriteFile(target, []byte("data"), 0o644))
 	h := &DefaultHandler{Root: dir, ClientIP: "1.2.3.4", SFTPServer: noDeleteServer(dir)}
 
+	c := pipeClient(t, h)
+
 	for _, p := range []string{"/keep.txt", "/"} {
-		err := h.Filecmd(setstatMode(p, 0o100000)) // S_IFREG|0000, as real clients send
-		require.Error(t, err, p)
-		require.Contains(t, err.Error(), "no delete")
+		require.Error(t, c.Chmod(p, 0), p)
 	}
 	fi, err := os.Stat(target)
 	require.NoError(t, err)
@@ -694,7 +702,7 @@ func TestDefaultHandler_NoDelete_BlocksChmod(t *testing.T) {
 	require.NotEqual(t, os.FileMode(0), fi.Mode().Perm())
 
 	// A times-only SETSTAT (no permissions attribute) is still accepted as a no-op.
-	require.NoError(t, h.Filecmd(&sftp.Request{Method: "Setstat", Filepath: "/keep.txt", Flags: 0x00000008, Attrs: make([]byte, 8)}))
+	require.NoError(t, c.Chtimes("/keep.txt", time.Now(), time.Now()))
 }
 
 func TestDefaultHandler_Chmod_AllowedWithoutNoDelete(t *testing.T) {
@@ -703,7 +711,7 @@ func TestDefaultHandler_Chmod_AllowedWithoutNoDelete(t *testing.T) {
 	require.NoError(t, os.WriteFile(target, []byte("data"), 0o644))
 	h := &DefaultHandler{Root: dir, ClientIP: "1.2.3.4", SFTPServer: testSFTPServer(dir)}
 
-	require.NoError(t, h.Filecmd(setstatMode("/f.txt", 0o100600)))
+	require.NoError(t, pipeClient(t, h).Chmod("/f.txt", 0o600))
 	fi, err := os.Stat(target)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), fi.Mode().Perm())
