@@ -210,9 +210,55 @@ func (fs *FileServer) checkCSRF(w http.ResponseWriter, req *http.Request) bool {
 	return false
 }
 
+// catcherWebEnabled reports whether the reverse-shell catcher's web API and
+// relay may be served. Only --catcher enables them (sanity.Check then demands
+// TLS plus real auth); the TUI SHELLS pane shares the same manager, so without
+// this gate anonymous web clients could hijack shells caught in the TUI and
+// open arbitrary listeners on the host (GHSA-4rm2-5fhf-r98h). Invisible mode
+// never exposes it.
+func (fs *FileServer) catcherWebEnabled() bool {
+	return fs.Options != nil && fs.Options.Catcher && !fs.Invisible
+}
+
+// denyCatcherDisabled rejects a catcher request when the web catcher is off,
+// answering as if the route did not exist. Returns true if it responded.
+func (fs *FileServer) denyCatcherDisabled(w http.ResponseWriter, req *http.Request) bool {
+	if fs.catcherWebEnabled() {
+		return false
+	}
+	if fs.Invisible {
+		fs.handleInvisible(w)
+	} else {
+		fs.handleError(w, req, fmt.Errorf("%s", "catcher is disabled"), http.StatusNotFound)
+	}
+	return true
+}
+
+// hasGlobalAuth reports whether every web request must authenticate, via -b
+// (the basic-auth middleware) or -ca (TLS client certificates).
+func (fs *FileServer) hasGlobalAuth() bool {
+	return fs.User != "" || fs.Pass != "" || fs.CACert != ""
+}
+
+// webrootACLSatisfied applies the webroot's effective .goshs ACL to req.
+// Returns false if the request has already been rejected.
+func (fs *FileServer) webrootACLSatisfied(w http.ResponseWriter, req *http.Request) bool {
+	acl, err := fs.findEffectiveACL(fs.Webroot)
+	if err != nil {
+		logger.Errorf("error reading file based access config: %+v", err)
+	}
+	return fs.applyCustomAuth(w, req, acl)
+}
+
 func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Request) bool {
 	if _, ok := req.URL.Query()["smtp"]; ok {
 		if denyForTokenAccess(w, req) {
+			return true
+		}
+		// SMTP is disabled under --invisible, so there is never an attachment
+		// to serve; answering with a 404 would only fingerprint the server.
+		if fs.Invisible {
+			fs.handleInvisible(w)
 			return true
 		}
 		fs.handleSMTPAttachment(w, req)
@@ -229,6 +275,21 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 		if denyForTokenAccess(w, req) {
 			return true
 		}
+		// The live feed carries every URL other clients fetch (plus captured
+		// hashes), which is exactly what --invisible and --silent withhold
+		// (GHSA-pvvr-rgjr-rv9r, GHSA-8g3f-7c79-j6xg). Neither mode serves the
+		// web UI, so only authenticated scripted clients (e.g. the documented
+		// `-I -c` command use) may still open the socket.
+		if !fs.hasGlobalAuth() {
+			if fs.Invisible {
+				fs.handleInvisible(w)
+				return true
+			}
+			if fs.Silent {
+				fs.handleError(w, req, fmt.Errorf("%s", "websocket deactivated in silent mode"), http.StatusNotFound)
+				return true
+			}
+		}
 		fs.socket(w, req)
 		return true
 	}
@@ -236,11 +297,17 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 		if denyForTokenAccess(w, req) {
 			return true
 		}
+		if fs.denyCatcherDisabled(w, req) {
+			return true
+		}
 		catcher.ServeCatcherWS(fs.CatcherMgr, w, req)
 		return true
 	}
 	if apiAction, ok := req.URL.Query()["catcher-api"]; ok {
 		if denyForTokenAccess(w, req) {
+			return true
+		}
+		if fs.denyCatcherDisabled(w, req) {
 			return true
 		}
 		fs.handleCatcherAPI(w, req, apiAction[0])
@@ -251,12 +318,22 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 			return true
 		}
 		if !fs.NoChat && !fs.Invisible {
+			// The chat log lives in the webroot: honour its .goshs ACL.
+			if !fs.webrootACLSatisfied(w, req) {
+				return true
+			}
 			fs.chatDown(w, req)
 			return true
 		}
 	}
 	if _, ok := req.URL.Query()["bulk"]; ok {
 		if denyForTokenAccess(w, req) {
+			return true
+		}
+		// A bulk zip of a directory is a recursive listing plus contents,
+		// which --silent withholds just like ?json (GHSA-8mj6-8x47-4hpj).
+		if fs.Silent && !fs.Invisible {
+			fs.handleError(w, req, fmt.Errorf("%s", "bulk download deactivated in silent mode"), http.StatusNotFound)
 			return true
 		}
 		if !fs.Invisible {

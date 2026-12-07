@@ -26,6 +26,7 @@ import (
 
 	"goshs.de/goshs/v2/catcher"
 	"goshs.de/goshs/v2/chat"
+	"goshs.de/goshs/v2/config"
 	"goshs.de/goshs/v2/goshsversion"
 	"goshs.de/goshs/v2/logger"
 	"goshs.de/goshs/v2/options"
@@ -632,12 +633,13 @@ func (m *model) saveSMTPAttachments() {
 		return
 	}
 
-	dir, err := os.Getwd()
+	dir, err := exportDir()
 	if err != nil {
-		dir = "."
+		m.setFlash("save failed: " + err.Error())
+		return
 	}
 	dir = filepath.Join(dir, "goshs-attachments")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		m.setFlash("save failed: " + err.Error())
 		return
 	}
@@ -651,7 +653,7 @@ func (m *model) saveSMTPAttachments() {
 		// Prefix with a short ID so attachments sharing a filename (or matching
 		// an existing file in the directory) cannot clobber one another.
 		name := fmt.Sprintf("%s-%s", shortID(att.ID), safeFilename(att.Filename))
-		if err := os.WriteFile(filepath.Join(dir, name), a.Data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), a.Data, 0o600); err != nil {
 			m.setFlash("save failed: " + err.Error())
 			return
 		}
@@ -1257,8 +1259,8 @@ func rawEvents(p *pane) []json.RawMessage {
 }
 
 // writeJSONExport marshals v to pretty-printed JSON (2-space indent, matching
-// the web UI's JSON.stringify(…, null, 2)) and writes it to name in the working
-// directory, returning the absolute path.
+// the web UI's JSON.stringify(…, null, 2)) and writes it to name in the
+// export directory (see exportDir), returning the absolute path.
 func writeJSONExport(name string, v any) (string, error) {
 	// Marshal compactly first, then re-indent so embedded json.RawMessage event
 	// objects are expanded too while preserving their original key order.
@@ -1270,15 +1272,40 @@ func writeJSONExport(name string, v any) (string, error) {
 	if err := json.Indent(&pretty, compact, "", "  "); err != nil {
 		return "", err
 	}
-	dir, err := os.Getwd()
+	dir, err := exportDir()
 	if err != nil {
-		dir = "."
+		return "", err
 	}
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, pretty.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(path, pretty.Bytes(), 0o600); err != nil {
 		return "", err
 	}
 	return path, nil
+}
+
+// exportDirFn resolves where TUI exports and saved attachments go; tests
+// override it.
+var exportDirFn = func() (string, error) {
+	cfg, err := config.Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cfg, "exports"), nil
+}
+
+// exportDir returns the (0700) directory for TUI exports. Exports hold captured
+// hashes, cleartext LDAP passwords and mails, so they must never land in the
+// working directory, which is the default webroot served to every client
+// (GHSA-87hr-p7g9-523r).
+func exportDir() (string, error) {
+	dir, err := exportDirFn()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // setFlash shows a transient status message for a few seconds; the tick handler

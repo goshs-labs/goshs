@@ -196,12 +196,7 @@ func TestStatusBarTunnelURL(t *testing.T) {
 // TestExportPaneJSON verifies a per-pane export writes goshs-<proto>-log.json
 // as a bare JSON array of the raw events, matching the web UI's exportHTTP().
 func TestExportPaneJSON(t *testing.T) {
-	dir := t.TempDir()
-	cwd, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
-	defer os.Chdir(cwd)
+	dir := useExportDir(t)
 
 	m := newModel(&options.Options{Webroot: dir}, nil, nil, nil, nil, nil, nil)
 	m.addHTTP([]byte(`{"type":"http","source":"10.0.0.5:5000","method":"GET","status":200,"url":"/secret"}`))
@@ -228,12 +223,7 @@ func TestExportPaneJSON(t *testing.T) {
 // TestExportAllJSON verifies the combined export mirrors the web UI's
 // exportAllLogs() wrapper object: {generatedAt, http, dns, smtp, smb, ldap}.
 func TestExportAllJSON(t *testing.T) {
-	dir := t.TempDir()
-	cwd, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
-	defer os.Chdir(cwd)
+	dir := useExportDir(t)
 
 	m := newModel(&options.Options{Webroot: dir}, nil, nil, nil, nil, nil, nil)
 	m.addHTTP([]byte(`{"type":"http","source":"10.0.0.5:5000","method":"GET","status":200,"url":"/a"}`))
@@ -267,12 +257,7 @@ func TestExportAllJSON(t *testing.T) {
 // TestExportEmptyPane verifies exporting a pane with no events writes nothing
 // and flashes a "nothing to export" notice instead.
 func TestExportEmptyPane(t *testing.T) {
-	dir := t.TempDir()
-	cwd, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
-	defer os.Chdir(cwd)
+	dir := useExportDir(t)
 
 	m := newModel(&options.Options{Webroot: dir}, nil, nil, nil, nil, nil, nil)
 	m.exportPane(paneDNS)
@@ -430,14 +415,9 @@ func TestStartStopListener(t *testing.T) {
 }
 
 // TestSaveSMTPAttachments verifies the selected mail's attachments are pulled
-// from the in-process store and written to goshs-attachments in the working dir.
+// from the in-process store and written to goshs-attachments in the export dir.
 func TestSaveSMTPAttachments(t *testing.T) {
-	dir := t.TempDir()
-	cwd, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("chdir: %v", err)
-	}
-	defer os.Chdir(cwd)
+	dir := useExportDir(t)
 
 	smtpattach.Save("att-test-1", "report.pdf", "application/pdf", []byte("PDFDATA"))
 

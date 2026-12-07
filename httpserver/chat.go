@@ -50,15 +50,18 @@ func (fs *FileServer) chatUpload(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// The chat directory is part of the webroot, so the .goshs ACL governing
+	// it applies like on every other write path (GHSA-xf2q-x272-c5xc). The
+	// resolver skips the directory while it does not exist yet, so the
+	// webroot's ACL governs the first upload. prepareWrite also applies the
+	// --max-upload-size limit.
 	chatDir := filepath.Join(fs.Webroot, chatDirName)
+	if !fs.prepareWrite(w, req, chatDir) {
+		return
+	}
 	if err := os.MkdirAll(chatDir, 0o755); err != nil {
 		fs.handleError(w, req, err, http.StatusInternalServerError)
 		return
-	}
-
-	// Enforce the global upload size limit if one is configured.
-	if fs.MaxUpload > 0 {
-		req.Body = http.MaxBytesReader(w, req.Body, fs.MaxUpload)
 	}
 
 	reader, err := req.MultipartReader()
