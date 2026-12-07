@@ -14,10 +14,11 @@ type Whitelist struct {
 
 func NewIPWhitelist(cidrs string, enabled bool, trustedProxies string) (*Whitelist, error) {
 	whitelist := &Whitelist{Enabled: enabled}
-	if cidrs == "" {
-		return &Whitelist{}, nil
-	}
 
+	// No early return for an empty cidrs: -tpw is an independent flag, so
+	// returning here skipped the trustedProxies parsing below and dropped the
+	// proxy list whenever -ipw was absent. Both loops already skip empty
+	// entries, so the empty case needs no special handling.
 	cidrsList := strings.SplitSeq(cidrs, ",")
 
 	for cidr := range cidrsList {

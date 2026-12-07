@@ -56,6 +56,22 @@ func TestNewIPWhitelist_InvalidTrustedProxy(t *testing.T) {
 	require.Error(t, err)
 }
 
+// -tpw works on its own, without -ipw. The proxies must still be parsed, and a
+// malformed one must still be fatal, exactly as when -ipw is also given.
+func TestNewIPWhitelist_TrustedProxiesWithoutWhitelist(t *testing.T) {
+	wl, err := NewIPWhitelist("", false, "10.0.0.1, 172.16.0.0/12")
+	require.NoError(t, err)
+	require.Len(t, wl.TrustedProxies, 2)
+	require.True(t, wl.IsTrustedProxy("10.0.0.1"))
+	require.False(t, wl.Enabled)
+	require.Empty(t, wl.Networks)
+}
+
+func TestNewIPWhitelist_InvalidTrustedProxyWithoutWhitelist(t *testing.T) {
+	_, err := NewIPWhitelist("", false, "not-a-proxy")
+	require.Error(t, err)
+}
+
 func TestIsAllowed_DisabledWhitelist(t *testing.T) {
 	wl := &Whitelist{Enabled: false}
 	require.True(t, wl.IsAllowed("1.2.3.4"), "disabled whitelist should allow all IPs")
@@ -118,6 +134,19 @@ func TestGetClientIP_DirectConnection(t *testing.T) {
 
 func TestGetClientIP_XForwardedFor_TrustedProxy(t *testing.T) {
 	wl, err := NewIPWhitelist("192.168.0.0/24", true, "10.0.0.1")
+	require.NoError(t, err)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = "10.0.0.1:12345"
+	r.Header.Set("X-Forwarded-For", "203.0.113.1, 10.0.0.1")
+	ip := GetClientIP(r, wl)
+	require.Equal(t, "203.0.113.1", ip)
+}
+
+// Resolving the forwarded client must not depend on -ipw being set: the auth
+// lockout counter is keyed on this address, so with the proxy list dropped
+// every client behind the proxy shares one counter.
+func TestGetClientIP_XForwardedFor_TrustedProxyWithoutWhitelist(t *testing.T) {
+	wl, err := NewIPWhitelist("", false, "10.0.0.1")
 	require.NoError(t, err)
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.RemoteAddr = "10.0.0.1:12345"
