@@ -211,6 +211,11 @@ func (h *Hub) sendCatchup(client *Client) {
 	if data == nil {
 		return
 	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if !h.clients[client] {
+		return
+	}
 	select {
 	case client.send <- data:
 	default:
@@ -222,6 +227,11 @@ func (h *Hub) sendCatchup(client *Client) {
 func (h *Hub) sendCatchupRaw(sub chan []byte) {
 	data := h.buildCatchup()
 	if data == nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if !h.subscribers[sub] {
 		return
 	}
 	select {
