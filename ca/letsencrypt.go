@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/go-acme/lego/v4/certcrypto"
@@ -96,7 +97,12 @@ func (u *LetsEncryptUser) RequestCertificate() ([]byte, []byte) {
 	return certificates.PrivateKey, certificates.Certificate
 }
 
-func GetLECertificateAndKey(email string, domains []string, httpPort string, tlsPort string) {
+// GetLECertificateAndKey requests a certificate from Let's Encrypt and writes
+// the key and certificate into dir (created 0700), returning their paths. dir
+// must lie outside the webroot: the files were once written to the working
+// directory, which is the default webroot, so anyone could download the TLS
+// private key (GHSA-wgcq-p53h-vqxm).
+func GetLECertificateAndKey(email string, domains []string, httpPort string, tlsPort string, dir string) (keyPath string, certPath string) {
 	// Get email if none provided
 	if email == "" {
 		reader := bufio.NewReader(os.Stdin)
@@ -130,13 +136,18 @@ func GetLECertificateAndKey(email string, domains []string, httpPort string, tls
 
 	key, cert := letsencryptUser.RequestCertificate()
 
-	err := os.WriteFile("key", key, 0600)
-	if err != nil {
-		logger.Fatalf("error writing file 'key': %+v", err)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		logger.Fatalf("error creating directory '%s': %+v", dir, err)
+	}
+	keyPath = filepath.Join(dir, "key")
+	certPath = filepath.Join(dir, "cert")
+
+	if err := os.WriteFile(keyPath, key, 0600); err != nil {
+		logger.Fatalf("error writing file '%s': %+v", keyPath, err)
 	}
 
-	err = os.WriteFile("cert", cert, 0600)
-	if err != nil {
-		logger.Fatalf("error writing file 'cert': %+v", err)
+	if err := os.WriteFile(certPath, cert, 0600); err != nil {
+		logger.Fatalf("error writing file '%s': %+v", certPath, err)
 	}
+	return keyPath, certPath
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"goshs.de/goshs/v2/ca"
+	"goshs.de/goshs/v2/config"
 	"goshs.de/goshs/v2/goshsversion"
 	"goshs.de/goshs/v2/logger"
 	"goshs.de/goshs/v2/options"
@@ -210,19 +211,28 @@ func FurtherProcessing(opts *options.Options) (*options.Options, error) {
 	}
 
 	// If Let's Encrypt is in play we need to fetch the key and cert, write them to disc and set their path in MyKey and MyCert
+	// They go to the config dir, never the working directory (= default
+	// webroot), see GHSA-wgcq-p53h-vqxm.
 	if opts.LetsEncrypt {
-		ca.GetLECertificateAndKey(opts.LEEmail, strings.Split(opts.LEDomains, ","), opts.LEHTTPPort, opts.LETLSPort)
-		opts.MyCert = "cert"
-		opts.MyKey = "key"
+		cfgDir, err := config.Dir()
+		if err != nil {
+			return opts, err
+		}
+		opts.MyKey, opts.MyCert = ca.GetLECertificateAndKey(opts.LEEmail, strings.Split(opts.LEDomains, ","), opts.LEHTTPPort, opts.LETLSPort, filepath.Join(cfgDir, "letsencrypt"))
+	}
+
+	if opts.Output != "" && !filepath.IsAbs(opts.Output) {
+		// If the provided path is not an abspath then merge with CWD
+		wd, _ := os.Getwd()
+		opts.Output = filepath.Join(wd, opts.Output)
+	}
+
+	if err := checkSecretsOutsideWebroot(opts); err != nil {
+		return opts, err
 	}
 
 	// If a logpath/-file is provided via -o/--output set the multiwriter to output both
 	if opts.Output != "" {
-		if !filepath.IsAbs(opts.Output) {
-			// If the provided path is not an abspath then merge with CWD
-			wd, _ := os.Getwd()
-			opts.Output = filepath.Join(wd, opts.Output)
-		}
 
 		logFile, err := os.OpenFile(opts.Output, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
@@ -234,4 +244,54 @@ func FurtherProcessing(opts *options.Options) (*options.Options, error) {
 	}
 
 	return opts, nil
+}
+
+// servesWebroot reports whether any enabled server exposes the webroot.
+func servesWebroot(opts *options.Options) bool {
+	return !opts.NoHTTP || opts.WebDav || opts.FTP || opts.TFTP || opts.SMB
+}
+
+// pathInside reports whether p lies inside the directory root. Both are made
+// absolute and, where they exist, symlink-resolved (p's parent if p itself
+// does not exist yet).
+func pathInside(root, p string) bool {
+	resolve := func(x string) string {
+		abs, err := filepath.Abs(x)
+		if err != nil {
+			return filepath.Clean(x)
+		}
+		if r, err := filepath.EvalSymlinks(abs); err == nil {
+			return r
+		}
+		if r, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+			return filepath.Join(r, filepath.Base(abs))
+		}
+		return abs
+	}
+	rel, err := filepath.Rel(resolve(root), resolve(p))
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// checkSecretsOutsideWebroot refuses to start when goshs would serve its own
+// TLS private key/certificate or its log file (which records captured hashes
+// and credentials) from the webroot. Same reasoning as the config-file check
+// in Check (GHSA-wgcq-p53h-vqxm, GHSA-87hr-p7g9-523r).
+func checkSecretsOutsideWebroot(opts *options.Options) error {
+	if !servesWebroot(opts) {
+		return nil
+	}
+	for _, f := range []struct{ flag, path string }{
+		{"-sk", opts.MyKey},
+		{"-sc", opts.MyCert},
+		{"-p12", opts.MyP12},
+		{"-o", opts.Output},
+	} {
+		if f.path != "" && pathInside(opts.Webroot, f.path) {
+			return fmt.Errorf("%s %s lies inside the webroot %s and would be served to clients: move it outside the webroot", f.flag, f.path, opts.Webroot)
+		}
+	}
+	return nil
 }

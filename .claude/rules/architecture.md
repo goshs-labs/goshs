@@ -474,6 +474,40 @@ matching update.
   leaves `BasicAuth` empty when both config auth fields are empty (it used to join them
   into `":"`, which passed the guard and ran the command feature unauthenticated) —
   **GHSA-q8c9-w8wx-m36c**. Tests: `sanity/checks_test.go`, `config/config_test.go`.
+- **The catcher web API is gated on `--catcher`, not just its UI panel.** `?catcher-api`
+  (GET/POST/DELETE) and `?catcher-ws` go through `FileServer.denyCatcherDisabled`
+  (`catcherWebEnabled()` = `Options.Catcher && !Invisible`; 404, or a dropped connection
+  under `--invisible`). The TUI SHELLS pane shares the same `catcher.Manager` and works
+  without `--catcher`, so the ungated routes let anonymous web clients hijack shells caught
+  in the TUI and bind arbitrary listeners (incl. loopback) — **GHSA-4rm2-5fhf-r98h**.
+  Tests: `httpserver/mode_gates_test.go`.
+- **`--invisible` / `--silent` withhold *names*, so every route that reveals what is served
+  must honour them.** `?ws` (the collaborator feed carries every fetched URL and captured
+  hashes) drops the connection under `--invisible` (**GHSA-pvvr-rgjr-rv9r**) and is a 404
+  under `--silent` (**GHSA-8g3f-7c79-j6xg**) — unless global auth (`-b`/`-ca`,
+  `FileServer.hasGlobalAuth`) is set, because the documented `-I -c` use sends commands over
+  `?ws` with credentials; `?bulk` (a recursive listing + contents) is a
+  404 under `--silent` (**GHSA-8mj6-8x47-4hpj**); `?smtp` drops under `--invisible`
+  (fingerprint; SMTP is off there anyway). `?embedded`/`?conpty` still serve exact-name
+  payloads in invisible mode by design. Neither mode serves the web UI, so no legitimate
+  client needs these. A new feed/listing-style route must check both flags. Tests:
+  `httpserver/mode_gates_test.go`.
+- **Chat routes honour the webroot's `.goshs` ACL.** `?chatUpload` goes through
+  `prepareWrite(<webroot>/.goshs-chat)` (the resolver skips the not-yet-existing dir, so the
+  webroot ACL governs) and `?chatDown` through `webrootACLSatisfied` — chat upload used to
+  write into an auth-protected webroot anonymously, **GHSA-xf2q-x272-c5xc**. (The `?ws`
+  socket itself is still not ACL-gated.)
+- **goshs never writes or serves its own secrets from the webroot.** Let's Encrypt (`-sl`)
+  stores `key`/`cert` in `config.Dir()/letsencrypt/` (0700/0600) — it used to write them to
+  the CWD, i.e. the default webroot, so anyone could download the TLS private key,
+  **GHSA-wgcq-p53h-vqxm**. TUI exports (`E`/`e`) and saved attachments (`s`) go to
+  `config.Dir()/exports/` (0700/0600; `tui.exportDir`, overridable via `exportDirFn` in
+  tests) instead of the CWD, **GHSA-87hr-p7g9-523r**. Defence in depth:
+  `sanity.FurtherProcessing` → `checkSecretsOutsideWebroot` refuses to start when
+  `-sk`/`-sc`/`-p12`/`-o` resolve (symlink-aware `pathInside`) inside the webroot while
+  any webroot-serving server is on (`servesWebroot`: HTTP, WebDAV, FTP, TFTP, SMB) — same
+  idea as the config-file-in-webroot check in `sanity.Check`. Tests:
+  `sanity/webroot_secrets_test.go`, `tui/export_dir_test.go`.
 - The rogue protocol servers (SMB/LDAP/SMTP/DNS) capture credentials/NTLM by design;
   changes there have real security impact.
 - **`--no-delete` / `--upload-only` mean "no destruction of existing content" across

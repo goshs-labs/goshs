@@ -186,6 +186,9 @@ func (fs *FileServer) SetupMux(mux *CustomMux, what string) string {
 				if denyForTokenAccess(w, r) {
 					return
 				}
+				if fs.denyCatcherDisabled(w, r) {
+					return
+				}
 				fs.handleCatcherAPI(w, r, action[0])
 				return
 			}
@@ -228,6 +231,9 @@ func (fs *FileServer) SetupMux(mux *CustomMux, what string) string {
 		mux.HandleFunc("DELETE /", func(w http.ResponseWriter, r *http.Request) {
 			if action, ok := r.URL.Query()["catcher-api"]; ok {
 				if denyForTokenAccess(w, r) {
+					return
+				}
+				if fs.denyCatcherDisabled(w, r) {
 					return
 				}
 				fs.handleCatcherAPI(w, r, action[0])
