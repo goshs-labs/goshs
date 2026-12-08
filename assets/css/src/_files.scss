@@ -81,6 +81,46 @@
     color: var(--text2);
 }
 
+/* search scope toggle (this folder / all folders) */
+.search-scope svg {
+    width: 13px;
+    height: 13px;
+}
+.search-scope[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-dim);
+}
+
+/* recursive search results */
+.files-scroll[hidden] {
+    display: none;
+}
+.search-status {
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--text2);
+    border-bottom: 1px solid var(--border);
+}
+.search-status:empty {
+    display: none;
+}
+.search-status.error {
+    color: var(--danger);
+}
+.search-hit {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.search-hit-path {
+    font-size: 11px;
+    color: var(--text2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* file table */
 .files-scroll {
     @include panel-scroll;

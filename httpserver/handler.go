@@ -326,6 +326,23 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 			return true
 		}
 	}
+	if _, ok := req.URL.Query()["search"]; ok {
+		if denyForTokenAccess(w, req) {
+			return true
+		}
+		// A recursive name search is a listing of the whole tree, which both
+		// --invisible and --silent withhold (like ?json and ?bulk).
+		if fs.Invisible {
+			fs.handleInvisible(w)
+			return true
+		}
+		if fs.Silent {
+			fs.handleError(w, req, fmt.Errorf("%s", "search deactivated in silent mode"), http.StatusNotFound)
+			return true
+		}
+		fs.search(w, req)
+		return true
+	}
 	if _, ok := req.URL.Query()["bulk"]; ok {
 		if denyForTokenAccess(w, req) {
 			return true

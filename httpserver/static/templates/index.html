@@ -281,6 +281,27 @@
                                     oninput="filterFiles()"
                                 />
                             </div>
+                            <button
+                                class="btn btn-sm search-scope"
+                                id="search-recursive"
+                                type="button"
+                                aria-pressed="false"
+                                title="Search this folder only — click to search all folders"
+                                onclick="toggleRecursiveSearch()"
+                            >
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                >
+                                    <path d="M3 3v12a2 2 0 002 2h5" />
+                                    <path d="M3 8h7" />
+                                    <rect x="12" y="5" width="9" height="6" rx="1" />
+                                    <rect x="12" y="14" width="9" height="6" rx="1" />
+                                </svg>
+                                <span id="search-scope-label">This folder</span>
+                            </button>
                             {{if not .ReadOnly}}
                             <button
                                 class="btn btn-accent"
@@ -383,7 +404,7 @@
                     </div>
 
                     <!-- file listing -->
-                    <div class="files-scroll">
+                    <div class="files-scroll" id="files-listing">
                         <table class="file-table" id="file-table">
                             <thead>
                                 <tr>
@@ -665,6 +686,22 @@
                             </p>
                         </div>
                         {{end}}
+                    </div>
+
+                    <!-- recursive search results (filled by files.js) -->
+                    <div class="files-scroll" id="search-results" hidden>
+                        <div class="search-status" id="search-status"></div>
+                        <table class="file-table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Size</th>
+                                    <th>Modified</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="search-tbody"></tbody>
+                        </table>
                     </div>
                 </section>
 
