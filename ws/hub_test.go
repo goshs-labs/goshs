@@ -11,12 +11,22 @@ import (
 
 func newTestHub() *Hub {
 	return &Hub{
-		HTTPLog: NewRingBuffer(100),
-		DNSLog:  NewRingBuffer(100),
-		SMTPLog: NewRingBuffer(100),
-		SMBLog:  NewRingBuffer(100),
-		LDAPLog: NewRingBuffer(100),
+		clients:     make(map[*Client]bool),
+		subscribers: make(map[chan []byte]bool),
+		HTTPLog:     NewRingBuffer(100),
+		DNSLog:      NewRingBuffer(100),
+		SMTPLog:     NewRingBuffer(100),
+		SMBLog:      NewRingBuffer(100),
+		LDAPLog:     NewRingBuffer(100),
 	}
+}
+
+// registerTestClient adds client to the hub the way Run() does on register,
+// so sendCatchup treats it as live.
+func registerTestClient(h *Hub, client *Client) {
+	h.mu.Lock()
+	h.clients[client] = true
+	h.mu.Unlock()
 }
 
 func TestClassifyAndStore_HTTP(t *testing.T) {
@@ -87,6 +97,7 @@ func TestClassifyAndStore_MultipleEntries(t *testing.T) {
 func TestSendCatchup_EmptyBuffers(t *testing.T) {
 	h := newTestHub()
 	client := &Client{send: make(chan []byte, 1)}
+	registerTestClient(h, client)
 
 	h.sendCatchup(client)
 
@@ -112,6 +123,7 @@ func TestSendCatchup_WithEntries(t *testing.T) {
 	h.DNSLog.Add([]byte(`{"type":"dns","query":"foo.com"}`))
 
 	client := &Client{send: make(chan []byte, 1)}
+	registerTestClient(h, client)
 	h.sendCatchup(client)
 
 	msg := <-client.send
@@ -131,5 +143,42 @@ func TestSendCatchup_FullChannelDrops(t *testing.T) {
 	h := newTestHub()
 	// Non-buffered channel — send should not block, falls through the default
 	client := &Client{send: make(chan []byte)}
+	registerTestClient(h, client)
 	require.NotPanics(t, func() { h.sendCatchup(client) })
+}
+
+// A client that was unregistered (and its send channel closed) before the
+// catch-up goroutine ran must be skipped, not sent to: sending on the closed
+// channel panicked the whole process.
+func TestSendCatchup_UnregisteredClientSkipped(t *testing.T) {
+	h := newTestHub()
+	client := &Client{send: make(chan []byte, 1)}
+	close(client.send)
+	require.NotPanics(t, func() { h.sendCatchup(client) })
+}
+
+func TestSendCatchupRaw_RegisteredSubscriber(t *testing.T) {
+	h := newTestHub()
+	sub := make(chan []byte, 1)
+	h.mu.Lock()
+	h.subscribers[sub] = true
+	h.mu.Unlock()
+
+	h.sendCatchupRaw(sub)
+
+	select {
+	case msg := <-sub:
+		var payload map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(msg, &payload))
+		require.Equal(t, `"catchup"`, string(payload["type"]))
+	default:
+		t.Fatal("sendCatchupRaw did not send any message")
+	}
+}
+
+func TestSendCatchupRaw_UnsubscribedSkipped(t *testing.T) {
+	h := newTestHub()
+	sub := make(chan []byte, 1)
+	close(sub)
+	require.NotPanics(t, func() { h.sendCatchupRaw(sub) })
 }
