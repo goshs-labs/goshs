@@ -48,6 +48,7 @@ was not called first, so direct callers keep working. Coverage: `httpserver`
 |---|---|---|
 | HTTP(S) file server, upload, listing, preview | `httpserver/` | Core. Templates + static assets embedded (see Assets). Auth, ACL (`.goshs` dirs), bulk zip download. |
 | HTTP on/off | `options.NoHTTP` (`-nh`/`--no-http`, config `http_server` — a `*bool`, absent = on) | Skips `Bind`/`Start` of the web listener in `StartAll`; the `FileServer` is still constructed (it owns the catcher manager the TUI uses) and `DropPrivs()` is called after all binds since the web goroutine normally drops privs. `sanity.Check` refuses it with `--tunnel` or when no other server / `--tui` is enabled. mDNS skips the web record; TUI status shows `🚫 http off`. (#351) |
+| Recursive file-name search | `httpserver/search.go` (`?search=<term>`) + `assets/js/src/files.js` | Web UI search box has a "This folder" / "All folders" toggle (pref in localStorage `goshs-search-recursive`). "This folder" filters rendered rows client-side; "All folders" calls `GET /?search=<term>`, which **always walks from the webroot** (request path ignored) and returns JSON `{results:[{name,path,is_dir,is_symlink,size_bytes,last_modified}],truncated}`. Case-insensitive name substring, term ≥2 runes, ≤500 results, ≤200k entries walked, stops on client disconnect. ACL rules in Security section. (#376) |
 | WebDAV | `httpserver/` (WebDav flag), separate port | `WebDavPort` default 8001 |
 | FTP / SFTP | `ftpserver/`, `sftpserver/` | `FTP`, `FTPSFTPMode`, port 2121 |
 | TFTP (UDP transfer) | `tftpserver/` | `TFTP`, port 69. Hand-rolled, dependency-free (RFC 1350 + blksize/tsize OACK). RRQ download / WRQ upload, octet only, path-traversal-safe, honours whitelist + ReadOnly/UploadOnly/NoDelete (a WRQ that would truncate an existing file is refused under `--no-delete`/`--upload-only`). Registered in mDNS (`_tftp._udp`). |
@@ -492,6 +493,16 @@ matching update.
   payloads in invisible mode by design. Neither mode serves the web UI, so no legitimate
   client needs these. A new feed/listing-style route must check both flags. Tests:
   `httpserver/mode_gates_test.go`.
+- **`?search` reveals names from the whole tree, so it must hide at least what the
+  listing hides.** `FileServer.search`/`searchTree` (`httpserver/search.go`): the
+  webroot's effective ACL is applied up front (401); `.goshs` and `.goshs-chat` are
+  never returned; entries are filtered with `blockListedEntry` against the *parent's*
+  effective ACL (blocked folders are `SkipDir`ed, not just hidden); an auth-protected
+  directory may itself match (the parent listing shows it) but is only descended into
+  when `aclSatisfied`; `filepath.WalkDir` never follows symlinks. Route gates in
+  `earlyBreakParameters`: share token → 403, `--invisible` → dropped connection,
+  `--silent` → 404, `--upload-only` → 403. The web UI renders every result field via
+  `esc()`. Tests: `httpserver/search_test.go` (each guard mutation-checked).
 - **Chat routes honour the webroot's `.goshs` ACL.** `?chatUpload` goes through
   `prepareWrite(<webroot>/.goshs-chat)` (the resolver skips the not-yet-existing dir, so the
   webroot ACL governs) and `?chatDown` through `webrootACLSatisfied` — chat upload used to

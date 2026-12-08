@@ -6,12 +6,170 @@ export function navigateTo(path) {
   window.location.href = path;
 }
 
+// ── search ──
+// "This folder" filters the rendered rows in place. "All folders" asks the
+// server (GET /?search=<term>) for name matches across the whole webroot;
+// the server applies the .goshs ACLs and block lists.
+const SEARCH_MIN_LEN = 2;
+const SEARCH_DEBOUNCE_MS = 250;
+const SEARCH_PREF_KEY = "goshs-search-recursive";
+let searchRecursive = false;
+let searchTimer = null;
+let searchAbort = null;
+
 export function filterFiles() {
   const q = document.getElementById("file-search").value.toLowerCase();
+  if (searchRecursive) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runRecursiveSearch, SEARCH_DEBOUNCE_MS);
+    return;
+  }
   document.querySelectorAll("#file-tbody tr").forEach((tr) => {
     const name = (tr.dataset.name || "").toLowerCase();
     tr.style.display = !q || name.includes(q) ? "" : "none";
   });
+}
+
+export function toggleRecursiveSearch() {
+  setRecursiveSearch(!searchRecursive);
+  try {
+    localStorage.setItem(SEARCH_PREF_KEY, searchRecursive ? "1" : "0");
+  } catch (_) {
+    /* storage unavailable: keep the in-page state only */
+  }
+  if (searchRecursive) {
+    // Undo the in-folder filter; the results view takes over.
+    document
+      .querySelectorAll("#file-tbody tr")
+      .forEach((tr) => (tr.style.display = ""));
+    runRecursiveSearch();
+  } else {
+    showSearchResults(false);
+    filterFiles();
+  }
+  document.getElementById("file-search").focus();
+}
+
+function setRecursiveSearch(on) {
+  searchRecursive = on;
+  const btn = document.getElementById("search-recursive");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.title = on
+    ? "Searching all folders — click to search this folder only"
+    : "Searching this folder only — click to search all folders";
+  document.getElementById("search-scope-label").textContent = on
+    ? "All folders"
+    : "This folder";
+}
+
+function showSearchResults(show) {
+  document.getElementById("search-results").hidden = !show;
+  document.getElementById("files-listing").hidden = show;
+}
+
+function setSearchStatus(text, isError) {
+  const el = document.getElementById("search-status");
+  el.textContent = text;
+  el.classList.toggle("error", !!isError);
+}
+
+// encodePath percent-encodes each segment of a webroot-relative path.
+function encodePath(p) {
+  return p.split("/").map(encodeURIComponent).join("/");
+}
+
+function runRecursiveSearch() {
+  const q = document.getElementById("file-search").value.trim();
+  if (searchAbort) searchAbort.abort();
+  if (q.length < SEARCH_MIN_LEN) {
+    showSearchResults(false);
+    return;
+  }
+  showSearchResults(true);
+  setSearchStatus("Searching…");
+  searchAbort = new AbortController();
+  fetch("/?search=" + encodeURIComponent(q), {
+    headers: { Accept: "application/json" },
+    signal: searchAbort.signal,
+  })
+    .then((res) => {
+      if (res.ok) return res.json();
+      if (res.status === 401) throw new Error("Authentication required.");
+      if (res.status === 403) throw new Error("Search is not available here.");
+      throw new Error("Search failed (" + res.status + ").");
+    })
+    .then((data) => renderSearchResults(data, q))
+    .catch((err) => {
+      if (err.name === "AbortError") return;
+      document.getElementById("search-tbody").innerHTML = "";
+      setSearchStatus(err.message, true);
+    });
+}
+
+const DIR_ICON =
+  '<svg class="file-icon dir" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>';
+const FILE_ICON =
+  '<svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>';
+const DOWNLOAD_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+
+// fmtListingDate mirrors the server-rendered listing's Go layout
+// "Mon Jan _2 15:04:05 2006" (local time).
+function fmtListingDate(ms) {
+  const d = new Date(ms);
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const p2 = (n) => String(n).padStart(2, "0");
+  return `${days[d.getDay()]} ${months[d.getMonth()]} ${String(d.getDate()).padStart(2, " ")} ` +
+    `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())} ${d.getFullYear()}`;
+}
+
+function renderSearchResults(data, q) {
+  const results = (data && data.results) || [];
+  const n = results.length;
+  let status =
+    n === 0
+      ? `No matches for "${q}" in any folder.`
+      : `${n} match${n === 1 ? "" : "es"} for "${q}" in all folders`;
+  if (data && data.truncated) status += " — showing the first results only, refine your search.";
+  setSearchStatus(status, false);
+
+  // Every server-supplied string goes through esc(): file names are
+  // attacker-controlled (anyone who can upload can name a file).
+  document.getElementById("search-tbody").innerHTML = results
+    .map((r) => {
+      const href = encodePath(r.path) + (r.is_dir ? "/" : "");
+      const dir = r.path.slice(0, r.path.length - r.name.length) || "/";
+      const mtime = r.last_modified ? fmtListingDate(r.last_modified) : "—";
+      const dl = r.is_dir
+        ? ""
+        : `<a class="btn btn-sm" href="${esc(href)}" download title="Download">${DOWNLOAD_ICON}</a>`;
+      return (
+        `<tr data-name="${esc(r.name)}">` +
+        `<td class="fc-name">${r.is_dir ? DIR_ICON : FILE_ICON}` +
+        `<div class="search-hit"><a href="${esc(href)}" title="${esc(r.path)}">${esc(r.name)}${r.is_dir ? "/" : ""}</a>` +
+        `<span class="search-hit-path">${esc(dir)}</span></div></td>` +
+        `<td class="fc-size">${r.is_dir ? "—" : esc(fmtBytes(r.size_bytes || 0))}</td>` +
+        `<td class="fc-mtime">${esc(mtime)}</td>` +
+        `<td><div class="fc-actions">${dl}</div></td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+}
+
+function initSearch() {
+  let pref = false;
+  try {
+    pref = localStorage.getItem(SEARCH_PREF_KEY) === "1";
+  } catch (_) {
+    /* ignore */
+  }
+  if (!document.getElementById("search-recursive")) return;
+  setRecursiveSearch(pref);
+  // A browser may restore the input's value on back/forward navigation.
+  if (document.getElementById("file-search").value) filterFiles();
 }
 
 let sortDir = { name: true, size: true, mtime: true };
@@ -339,4 +497,5 @@ function initDrop() {
 
 export function initFiles() {
   initDrop();
+  initSearch();
 }

@@ -8,7 +8,7 @@ import {
   openHTMLPreview, openLightbox, toggleHTTPDetail,
 } from "./collab.js";
 import {
-  navigateTo, filterFiles, sortTable, clearSelection,
+  navigateTo, filterFiles, toggleRecursiveSearch, sortTable, clearSelection,
   downloadSelected, downloadBulk, deleteFile, updateBulkBar,
   startUpload, openUpload, openMkdir, handleFileSelect, createDir, removeUpload,
 } from "./files.js";
@@ -42,7 +42,7 @@ Object.assign(window, {
   exportHTTP, exportDNS, exportSMTP, exportSMB, exportLDAP, exportAllLogs,
   openHTMLPreview, openLightbox, toggleHTTPDetail,
   previewFile,
-  navigateTo, filterFiles, sortTable, clearSelection,
+  navigateTo, filterFiles, toggleRecursiveSearch, sortTable, clearSelection,
   downloadSelected, downloadBulk, deleteFile,
   updateBulkBar, startUpload, openUpload, openMkdir, handleFileSelect, createDir, removeUpload,
   sendChat, copyMessage, deleteMessage, downloadChat, setNick,
