@@ -18,7 +18,7 @@ require (
 	github.com/hirochachacha/go-smb2 v1.1.0
 	github.com/howeyc/gopass v0.0.0-20210920133722-c8aef6fb66ef
 	github.com/inconshreveable/go-update v0.0.0-20160112193335-8152e7eb6ccf
-	github.com/miekg/dns v1.1.73
+	github.com/miekg/dns v1.1.74
 	github.com/moby/moby/api v1.57.0
 	github.com/pkg/sftp v1.13.13
 	github.com/sirupsen/logrus v1.10.2
