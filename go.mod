@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/glamour v1.0.1
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/emersion/go-smtp v0.26.0
 	github.com/fclairamb/ftpserverlib v0.34.0
 	github.com/gliderlabs/ssh v0.3.8
