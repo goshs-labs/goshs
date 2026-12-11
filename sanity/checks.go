@@ -288,6 +288,8 @@ func checkSecretsOutsideWebroot(opts *options.Options) error {
 		{"-sc", opts.MyCert},
 		{"-p12", opts.MyP12},
 		{"-o", opts.Output},
+		// SFTP host private key (GHSA-m7cv-3537-fq64).
+		{"-fhk", opts.FTPHostKeyFile},
 	} {
 		if f.path != "" && pathInside(opts.Webroot, f.path) {
 			return fmt.Errorf("%s %s lies inside the webroot %s and would be served to clients: move it outside the webroot", f.flag, f.path, opts.Webroot)

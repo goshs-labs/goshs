@@ -53,7 +53,9 @@ func (srv *SMTPServer) Start() {
 			logger.Fatalf("%+v", err)
 		}
 	}
-	be := &Backend{Hub: srv.Hub, WebHook: srv.WebHook}
+	// Domain must reach the backend, or Session.Rcpt never restricts
+	// recipients despite the log line below (GHSA-p5mq-j48q-vhgg).
+	be := &Backend{Hub: srv.Hub, WebHook: srv.WebHook, Domain: srv.Domain}
 	s := smtp.NewServer(be)
 	addr := net.JoinHostPort(srv.IP, strconv.Itoa(srv.Port))
 	s.Addr = addr

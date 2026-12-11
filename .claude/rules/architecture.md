@@ -351,7 +351,11 @@ matching update.
   `?mkdir`) made the resolver return an empty ACL, dropping all inherited auth/block
   for the subtree — **GHSA-mhxc-hfx2-7w79**. `handleMkdir` now refuses any `.goshs`
   component (`containsACLName`, shared with the upload guard). Tests:
-  `httpserver/goshs_dir_acl_test.go`.
+  `httpserver/goshs_dir_acl_test.go`. **Callers must apply the returned ACL even when
+  `err != nil`** — never guard the check with `aclErr == nil`. `?bulk` (top-level
+  selection *and* the walker) and the share-token mint did exactly that, so a malformed
+  or dangling `.goshs` let anonymous clients zip the protected subtree —
+  **GHSA-3q39-wmcx-q397** (`httpserver/failclosed_acl_test.go`).
 - **Multipart `POST …/upload` evaluates the ACL per part, not just for the URL dir.**
   Folder uploads (#278) keep the raw `Content-Disposition` filename's sub-path, so a
   part can land in a descendant directory with its own `.goshs`; `prepareWrite` only
@@ -405,6 +409,13 @@ matching update.
   `validReactionEmoji` (`ws/client.go`): ≤32 bytes, valid UTF-8, no control code
   points, and the only ASCII allowed is the keycap bases `0-9#*`. Tests:
   `ws/ws_test.go` (`TestDispatchReadPump_ReactRejectsMarkup`, `TestValidReactionEmoji`).
+- **File names never reach a URL sink raw in the web UI.** `data-name` is decoded by
+  `dataset`, so a file named `javascript:alert(1)` passed to `window.open`/`iframe.src`/
+  `a.href` ran script on the goshs origin (no HTTP request → the untrusted-content CSP
+  never applies) — **GHSA-9hw4-3ffw-wpp8**. The context menu builds every URL with
+  `rowURL(data-value)` (`context-menu.js`: per-segment `encodeURIComponent`, leading `/`,
+  slashes collapsed so `//host` can't go protocol-relative). Use it (or `encodePath`
+  in `files.js`) for any new URL built from a file name.
 - **`-b` may hold a bcrypt hash; every protocol must verify it as a hash.** HTTP/WebDAV
   (`verifyCredentials`), FTP (`AuthUser`) and SFTP (`SFTPServer.checkPassword`) all go
   through `utils.CheckPassword` (bcrypt for `$2a$`/`$2b$`/`$2y$`, constant-time compare
@@ -507,7 +518,9 @@ matching update.
   `prepareWrite(<webroot>/.goshs-chat)` (the resolver skips the not-yet-existing dir, so the
   webroot ACL governs) and `?chatDown` through `webrootACLSatisfied` — chat upload used to
   write into an auth-protected webroot anonymously, **GHSA-xf2q-x272-c5xc**. (The `?ws`
-  socket itself is still not ACL-gated.)
+  socket itself is still not ACL-gated.) `?goshs-info` (webroot, key/cert paths, ports)
+  is gated the same way via `webrootACLSatisfied`, but only when it would answer (not
+  under `--invisible`/`--silent`, so no 401 fingerprint) — **GHSA-w9p6-x355-rrcc**.
 - **goshs never writes or serves its own secrets from the webroot.** Let's Encrypt (`-sl`)
   stores `key`/`cert` in `config.Dir()/letsencrypt/` (0700/0600) — it used to write them to
   the CWD, i.e. the default webroot, so anyone could download the TLS private key,
@@ -515,7 +528,7 @@ matching update.
   `config.Dir()/exports/` (0700/0600; `tui.exportDir`, overridable via `exportDirFn` in
   tests) instead of the CWD, **GHSA-87hr-p7g9-523r**. Defence in depth:
   `sanity.FurtherProcessing` → `checkSecretsOutsideWebroot` refuses to start when
-  `-sk`/`-sc`/`-p12`/`-o` resolve (symlink-aware `pathInside`) inside the webroot while
+  `-sk`/`-sc`/`-p12`/`-o`/`-fhk` (SFTP host key, **GHSA-m7cv-3537-fq64**) resolve (symlink-aware `pathInside`) inside the webroot while
   any webroot-serving server is on (`servesWebroot`: HTTP, WebDAV, FTP, TFTP, SMB) — same
   idea as the config-file-in-webroot check in `sanity.Check`. Tests:
   `sanity/webroot_secrets_test.go`, `tui/export_dir_test.go`.

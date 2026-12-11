@@ -406,15 +406,19 @@ func (fs *FileServer) bulkDownload(w http.ResponseWriter, req *http.Request) {
 		if info, statErr := os.Stat(absPath); statErr != nil || !info.IsDir() {
 			governing = filepath.Dir(absPath)
 		}
+		// findEffectiveACL fails closed: on error the ACL carries denyAllAuth,
+		// so it must still be applied rather than skipped
+		// (GHSA-3q39-wmcx-q397).
 		acl, aclErr := fs.findEffectiveACL(governing)
-		if aclErr == nil {
-			if ok := fs.applyCustomAuth(w, req, acl); !ok {
-				return
-			}
-			if blockListedPath(acl.Block, absPath) || fs.dirBlockListed(absPath) {
-				fs.handleError(w, req, fmt.Errorf("requested file is blocked"), http.StatusNotFound)
-				return
-			}
+		if aclErr != nil {
+			logger.Errorf("error reading file based access config: %+v", aclErr)
+		}
+		if ok := fs.applyCustomAuth(w, req, acl); !ok {
+			return
+		}
+		if blockListedPath(acl.Block, absPath) || fs.dirBlockListed(absPath) {
+			fs.handleError(w, req, fmt.Errorf("requested file is blocked"), http.StatusNotFound)
+			return
 		}
 		filesCleaned = append(filesCleaned, absPath)
 	}
@@ -466,13 +470,13 @@ func (fs *FileServer) bulkDownload(w http.ResponseWriter, req *http.Request) {
 		// .goshs (auth or block list). Response headers are already written at
 		// this point, so we cannot prompt — silently skip files the caller is
 		// not allowed to read instead of leaking them into the archive.
-		if acl, aclErr := fs.findEffectiveACL(filepath.Dir(walkPath)); aclErr == nil {
-			if !aclSatisfied(req, acl) {
-				return nil
-			}
-			if blockListed(acl.Block, filepath.Base(walkPath)) {
-				return nil
-			}
+		// An unreadable ACL denies (GHSA-3q39-wmcx-q397): skip the file.
+		acl, aclErr := fs.findEffectiveACL(filepath.Dir(walkPath))
+		if aclErr != nil || !aclSatisfied(req, acl) {
+			return nil
+		}
+		if blockListed(acl.Block, filepath.Base(walkPath)) {
+			return nil
 		}
 
 		// disable G304 (CWE-22): Potential file inclusion via variable
