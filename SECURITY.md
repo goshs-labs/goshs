@@ -9,6 +9,10 @@ reporting it.
 
 ## Reporting a Vulnerability
 
+Please do only report vulnerabilities with impact. Security Advisories that report 
+operator errors or vulnerabilities with low impact against a stand-up pentest tool 
+will be closed.
+
 Please report security issues **privately** so they can be fixed before public
 disclosure. Do **not** open a public issue for a suspected vulnerability.
 
