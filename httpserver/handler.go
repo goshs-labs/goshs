@@ -268,6 +268,14 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 		if denyForTokenAccess(w, req) {
 			return true
 		}
+		// The info blob reveals the webroot, key/cert paths and every port, so
+		// it is gated by the webroot's .goshs like ?chatDown
+		// (GHSA-w9p6-x355-rrcc). Invisible/silent never serve it anyway, so the
+		// ACL is only consulted when the blob would be returned (no 401
+		// fingerprint under --invisible).
+		if !fs.Invisible && !fs.Silent && !fs.webrootACLSatisfied(w, req) {
+			return true
+		}
 		fs.handleInfo(w)
 		return true
 	}
@@ -1155,14 +1163,18 @@ func (fs *FileServer) CreateShareHandler(w http.ResponseWriter, r *http.Request)
 	if !stat.IsDir() {
 		governing = filepath.Dir(fpath)
 	}
-	if acl, aclErr := fs.findEffectiveACL(governing); aclErr == nil {
-		if ok := fs.applyCustomAuth(w, r, acl); !ok {
-			return
-		}
-		if blockListedPath(acl.Block, fpath) || fs.dirBlockListed(fpath) {
-			fs.handleError(w, r, fmt.Errorf("requested file is blocked"), http.StatusNotFound)
-			return
-		}
+	// An unreadable ACL fails closed (denyAllAuth) and must still be applied
+	// (GHSA-3q39-wmcx-q397).
+	acl, aclErr := fs.findEffectiveACL(governing)
+	if aclErr != nil {
+		logger.Errorf("error reading file based access config: %+v", aclErr)
+	}
+	if ok := fs.applyCustomAuth(w, r, acl); !ok {
+		return
+	}
+	if blockListedPath(acl.Block, fpath) || fs.dirBlockListed(fpath) {
+		fs.handleError(w, r, fmt.Errorf("requested file is blocked"), http.StatusNotFound)
+		return
 	}
 
 	// Fetch token

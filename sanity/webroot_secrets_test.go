@@ -23,6 +23,7 @@ func TestFurtherProcessing_RefusesSecretsInWebroot(t *testing.T) {
 		{"cert", func(o *options.Options, p string) { o.MyCert = p }},
 		{"p12", func(o *options.Options, p string) { o.MyP12 = p }},
 		{"output", func(o *options.Options, p string) { o.Output = p }},
+		{"ftp-host-key", func(o *options.Options, p string) { o.FTPHostKeyFile = p }}, // GHSA-m7cv-3537-fq64
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

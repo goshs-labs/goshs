@@ -4,6 +4,16 @@ import { deleteFile } from './files.js';
 import { shareFile } from './share.js';
 import { registerCloseCtx } from './modals.js';
 
+// rowURL turns a row's data-value ("{{.RelPath}}/{{.Name}}") into a
+// same-origin absolute path with every segment percent-encoded. The raw file
+// name must never reach a URL sink: a name such as "javascript:alert(1)" would
+// otherwise run in the goshs origin via window.open / iframe.src, bypassing the
+// sandbox CSP that only applies to served responses (GHSA-9hw4-3ffw-wpp8).
+// Collapsing slashes also stops "//host" from becoming protocol-relative.
+export function rowURL(value) {
+  return "/" + value.split("/").filter(Boolean).map(encodeURIComponent).join("/");
+}
+
 export function initContextMenu() {
   const menu = document.getElementById("ctx-menu");
   document.getElementById("file-tbody").addEventListener("contextmenu", (e) => {
@@ -11,31 +21,32 @@ export function initContextMenu() {
     if (!tr || !tr.dataset.name || tr.dataset.name === "..") return;
     e.preventDefault();
     const name = tr.dataset.name;
+    const url = rowURL(tr.dataset.value || name);
     const isDir = tr.dataset.isdir === "true";
     const previewType = !isDir && getPreviewType(name);
     document.getElementById("ctx-download").style.display = isDir ? "none" : "";
     document.getElementById("ctx-preview").style.display = previewType ? "" : "none";
     document.getElementById("ctx-preview").onclick = () => {
-      previewFile(name);
+      previewFile(url);
       closeCtx();
     };
     document.getElementById("ctx-open").onclick = () => {
-      window.open(name + (isDir ? "/" : ""), "_blank");
+      window.open(url + (isDir ? "/" : ""), "_blank");
       closeCtx();
     };
     document.getElementById("ctx-download").onclick = () => {
       const a = document.createElement("a");
-      a.href = name;
+      a.href = url;
       a.download = name;
       a.click();
       closeCtx();
     };
     document.getElementById("ctx-share").onclick = () => {
-      shareFile(name);
+      shareFile(url);
       closeCtx();
     };
     document.getElementById("ctx-delete").onclick = () => {
-      deleteFile(name);
+      deleteFile(url);
       closeCtx();
     };
     menu.style.left = Math.min(e.clientX, window.innerWidth - 180) + "px";
