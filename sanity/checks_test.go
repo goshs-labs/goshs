@@ -150,6 +150,44 @@ func TestCheck_ConfigFileInWebroot_Writeable(t *testing.T) {
 	require.Error(t, err)
 }
 
+// The config file carries the basic-auth credential and every other setting,
+// so a webroot that contains it anywhere is as exposed as one holding it at the
+// top level: a nested path is served just the same.
+func TestCheck_ConfigFileInWebrootSubdir(t *testing.T) {
+	webroot := t.TempDir()
+	sub := filepath.Join(webroot, "sub")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	configPath := filepath.Join(sub, "config.json")
+	require.NoError(t, os.WriteFile(configPath, []byte(`{"basic_auth":"admin:admin"}`), 0644))
+
+	opts := &options.Options{
+		ConfigFile: "config.json",
+		ConfigPath: configPath,
+		Webroot:    webroot,
+	}
+	_, err := Check(opts)
+	require.Error(t, err)
+}
+
+// A directory whose name merely starts with the webroot's is outside it.
+func TestCheck_ConfigFileInWebrootSibling(t *testing.T) {
+	base := t.TempDir()
+	webroot := filepath.Join(base, "share")
+	sibling := filepath.Join(base, "share-backup")
+	require.NoError(t, os.MkdirAll(webroot, 0o755))
+	require.NoError(t, os.MkdirAll(sibling, 0o755))
+	configPath := filepath.Join(sibling, "config.json")
+	require.NoError(t, os.WriteFile(configPath, []byte(`{}`), 0644))
+
+	opts := &options.Options{
+		ConfigFile: "config.json",
+		ConfigPath: configPath,
+		Webroot:    webroot,
+	}
+	_, err := Check(opts)
+	require.NoError(t, err)
+}
+
 func TestCheck_ConfigUnhashedPassword(t *testing.T) {
 	tmpDir := t.TempDir()
 	configDir := t.TempDir()

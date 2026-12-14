@@ -45,7 +45,7 @@ func hasBasicAuthPassword(basicAuth string) bool {
 
 func Check(opts *options.Options) (*options.Options, error) {
 	if opts.ConfigFile != "" {
-		if opts.Webroot == filepath.Dir(opts.ConfigPath) {
+		if pathInside(opts.Webroot, opts.ConfigPath) {
 			logger.Warn("You are hosting your config file in the webroot of goshs. This is not recommended.")
 			// Check if the process user can write the config file
 			file, err := os.OpenFile(opts.ConfigPath, os.O_WRONLY|os.O_APPEND, 0600)
