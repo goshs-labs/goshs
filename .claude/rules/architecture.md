@@ -517,8 +517,11 @@ matching update.
 - **Chat routes honour the webroot's `.goshs` ACL.** `?chatUpload` goes through
   `prepareWrite(<webroot>/.goshs-chat)` (the resolver skips the not-yet-existing dir, so the
   webroot ACL governs) and `?chatDown` through `webrootACLSatisfied` — chat upload used to
-  write into an auth-protected webroot anonymously, **GHSA-xf2q-x272-c5xc**. (The `?ws`
-  socket itself is still not ACL-gated.) `?goshs-info` (webroot, key/cert paths, ports)
+  write into an auth-protected webroot anonymously, **GHSA-xf2q-x272-c5xc**. The `?ws`
+  socket (collaborator feed, chat incl. clear commands) is gated the same way, checked
+  *after* the `--invisible`/`--silent` gates so invisible mode never answers 401 — it
+  upgraded anonymously when only a webroot `.goshs` (no `-b`) protected the server,
+  **GHSA-4xq5-84mq-qmcg** (`httpserver/mode_gates_test.go`). `?goshs-info` (webroot, key/cert paths, ports)
   is gated the same way via `webrootACLSatisfied`, but only when it would answer (not
   under `--invisible`/`--silent`, so no 401 fingerprint) — **GHSA-w9p6-x355-rrcc**.
 - **goshs never writes or serves its own secrets from the webroot.** Let's Encrypt (`-sl`)

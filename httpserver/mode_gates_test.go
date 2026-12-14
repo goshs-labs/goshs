@@ -281,3 +281,34 @@ func TestChatDown_HonoursWebrootACL(t *testing.T) {
 	resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 }
+
+// ─── GHSA-4xq5-84mq-qmcg: ?ws and the .goshs ACL ─────────────────────────────
+
+// With the webroot protected by a .goshs auth entry (no -b), the websocket
+// (collaborator feed, chat, clear commands) must require the ACL credentials.
+func TestWS_HonoursWebrootACL(t *testing.T) {
+	_, base := startGateServer(t, protectedWebroot(t), &options.Options{}, nil)
+
+	conn, resp, err := dialWS(base, "/?ws")
+	if conn != nil {
+		conn.CloseNow()
+	}
+	require.Error(t, err, "anonymous ?ws upgraded although the webroot is ACL-protected")
+	require.NotNil(t, resp)
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	h := http.Header{"Origin": []string{base}}
+	h.Set("Authorization", "Basic dXNlcjpwYXNz")
+	conn, _, err = websocket.Dial(ctx, strings.Replace(base, "http", "ws", 1)+"/?ws", &websocket.DialOptions{HTTPHeader: h})
+	require.NoError(t, err)
+	conn.CloseNow()
+}
+
+// --invisible must still drop the connection rather than answer 401.
+func TestWS_InvisibleWithWebrootACLDropsConnection(t *testing.T) {
+	_, base := startGateServer(t, protectedWebroot(t), &options.Options{}, func(fs *FileServer) { fs.Invisible = true })
+	_, answered := rawGet(t, base, http.MethodGet, "/?ws")
+	require.False(t, answered, "?ws answered (fingerprint) under --invisible with a webroot ACL")
+}

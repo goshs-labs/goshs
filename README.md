@@ -185,6 +185,7 @@ These are the awesome contributors that made `goshs` even more secure :heart:
   <td align="center"><a href="https://github.com/adityasunny06help-coder"><img src="https://github.com/adityasunny06help-coder.png?size=50" width="50" height="50"></a></td>
   <td align="center"><a href="https://github.com/huunhat2504"><img src="https://github.com/huunhat2504.png?size=50" width="50" height="50"></a></td>
   <td align="center"><a href="https://github.com/Arenbai"><img src="https://github.com/Arenbai.png?size=50" width="50" height="50"></a></td>
+  <td align="center"><a href="https://github.com/bakayaroww"><img src="https://github.com/bakayaroww.png?size=50" width="50" height="50"></a></td>
 </tr></table>
 
 # Community

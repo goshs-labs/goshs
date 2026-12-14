@@ -298,6 +298,13 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 				return true
 			}
 		}
+		// The socket carries the collaborator feed and the chat (incl. clear
+		// commands), so it is gated by the webroot's .goshs like ?chatDown and
+		// ?goshs-info (GHSA-4xq5-84mq-qmcg). Checked after the mode gates so
+		// --invisible never answers with a 401 fingerprint.
+		if !fs.webrootACLSatisfied(w, req) {
+			return true
+		}
 		fs.socket(w, req)
 		return true
 	}
