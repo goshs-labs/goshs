@@ -15,6 +15,7 @@ import (
 
 	"github.com/skip2/go-qrcode"
 	"goshs.de/goshs/v2/logger"
+	"goshs.de/goshs/v2/utils"
 )
 
 // sanitizePath validates that requestPath stays within root after cleaning. It
@@ -25,11 +26,25 @@ import (
 func sanitizePath(root, requestPath string) (string, error) {
 	clean := filepath.Clean("/" + strings.TrimLeft(requestPath, "/"))
 	abs := filepath.Join(root, clean)
-	rootClean := filepath.Clean(root)
-	if abs != rootClean && !strings.HasPrefix(abs, rootClean+string(filepath.Separator)) {
+	if !utils.WithinRoot(root, abs) {
 		return "", fmt.Errorf("path escapes root: %q", requestPath)
 	}
 	return abs, nil
+}
+
+// webrootRelPath turns an absolute path inside the webroot into the
+// root-relative path the templates and share links use ("/sub/f.txt", "/" for
+// the webroot). Stripping the webroot alone loses the leading separator when
+// the webroot is the filesystem root ("-d /").
+func (fs *FileServer) webrootRelPath(abs string) string {
+	upath := strings.TrimPrefix(abs, filepath.Clean(fs.Webroot))
+	if upath == "" {
+		return "/"
+	}
+	if !strings.HasPrefix(upath, string(filepath.Separator)) {
+		upath = string(filepath.Separator) + upath
+	}
+	return upath
 }
 
 func (files *FileServer) PrintEmbeddedFiles() {

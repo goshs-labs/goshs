@@ -111,7 +111,7 @@ func TestSanitize_TrailingSlashAndBackslash(t *testing.T) {
 	opts := &options.Options{Webroot: "/path/\\"}
 	result, err := Sanitize(opts)
 	require.NoError(t, err)
-	require.Equal(t, "/path/", result.Webroot)
+	require.Equal(t, "/path", result.Webroot)
 }
 
 func TestCheck_NoConfig(t *testing.T) {

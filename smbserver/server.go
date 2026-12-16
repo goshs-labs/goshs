@@ -17,6 +17,7 @@ import (
 	"goshs.de/goshs/v2/httpserver"
 	"goshs.de/goshs/v2/logger"
 	"goshs.de/goshs/v2/options"
+	"goshs.de/goshs/v2/utils"
 	"goshs.de/goshs/v2/webhook"
 	"goshs.de/goshs/v2/ws"
 )
@@ -2744,8 +2745,7 @@ func (s *SMBServer) safePath(root, relPath string) (string, error) {
 	abs := filepath.Join(root, filepath.Clean(relPath))
 
 	// Prevent directory traversal
-	rootClean := filepath.Clean(root)
-	if !strings.HasPrefix(abs, rootClean+string(filepath.Separator)) && abs != rootClean {
+	if !utils.WithinRoot(root, abs) {
 		return "", fmt.Errorf("path escape attempt: %s", relPath)
 	}
 	return abs, nil

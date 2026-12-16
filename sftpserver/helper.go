@@ -18,6 +18,7 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 	"goshs.de/goshs/v2/httpserver"
 	"goshs.de/goshs/v2/logger"
+	"goshs.de/goshs/v2/utils"
 )
 
 var authorizedKeysMap map[string]bool
@@ -57,8 +58,7 @@ func sanitizePath(clientPath string, sftpRoot string) (string, error) {
 	clean := filepath.Clean("/" + strings.TrimLeft(clientPath, "/"))
 	clean = strings.TrimPrefix(clean, sftpRoot)
 	abs := filepath.Join(sftpRoot, clean)
-	rootClean := filepath.Clean(sftpRoot)
-	if abs != rootClean && !strings.HasPrefix(abs, rootClean+string(filepath.Separator)) {
+	if !utils.WithinRoot(sftpRoot, abs) {
 		return "", errors.New("access denied: outside of webroot")
 	}
 	return abs, nil

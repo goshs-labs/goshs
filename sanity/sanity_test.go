@@ -91,3 +91,37 @@ func TestSanitize_UploadFolderEmptyUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "", result.UploadFolder)
 }
+
+func TestSanitize_UploadFolderTrailingSlashMatchesWebroot(t *testing.T) {
+	// options.Parse copies the raw -d value into the upload folder before
+	// Sanitize trims the webroot's trailing slash; both must end up equal.
+	root := filepath.Join(t.TempDir(), "share")
+	opts := &options.Options{Webroot: root + "/", UploadFolder: root + "/"}
+	result, err := Sanitize(opts)
+	require.NoError(t, err)
+	require.Equal(t, root, result.Webroot)
+	require.Equal(t, result.Webroot, result.UploadFolder)
+}
+
+func TestSanitize_AbsolutePathsCleaned(t *testing.T) {
+	root := t.TempDir()
+	opts := &options.Options{
+		Webroot:      root + "//sub/../share",
+		UploadFolder: root + "//uploads/./",
+	}
+	result, err := Sanitize(opts)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(root, "share"), result.Webroot)
+	require.Equal(t, filepath.Join(root, "uploads"), result.UploadFolder)
+}
+
+// "-d /" used to trim to "" and resolve to the working directory.
+func TestSanitize_FilesystemRootKept(t *testing.T) {
+	for _, in := range []string{"/", "//"} {
+		opts := &options.Options{Webroot: in, UploadFolder: in}
+		result, err := Sanitize(opts)
+		require.NoError(t, err)
+		require.Equal(t, "/", result.Webroot, "webroot for %q", in)
+		require.Equal(t, "/", result.UploadFolder, "upload folder for %q", in)
+	}
+}

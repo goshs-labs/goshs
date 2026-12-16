@@ -289,6 +289,13 @@ matching update.
   unparseable hops fail closed to the last verified address; tests in
   `httpserver/whitelist_test.go`), `sanitizePath` (path traversal; deliberately
   does **not** double-URL-decode, to preserve literal `%`/`+` in filenames).
+  **`-d /` (serve the filesystem root) is supported**, so root-containment checks
+  must go through `utils.WithinRoot(root, abs)`. Never test for `root+separator`
+  (that becomes `//` for root `/` and rejects every path). HTTP `sanitizePath`, SMB
+  `safePath` and SFTP `sanitizePath` use it. Web paths come from
+  `FileServer.webrootRelPath` (keeps the leading `/`), and `sanity.Sanitize` trims
+  trailing separators only down to the root (`trimTrailingSeparators`). Previously
+  `-d /` silently served the working directory instead.
 - **The `.goshs` `block` list and the `.goshs` config-file guard match on a
   *filename*, so every on-disk name alias that resolves to the same file must be
   normalized before the compare, or the hide/deny is bypassed.** This is an
@@ -398,6 +405,16 @@ matching update.
   selection, the bulk walker (`filepath.SkipDir`) and the share-token mint. As
   documented, files *inside* a blocked folder stay reachable by exact path on every
   protocol (HTTP parity). Tests: `httpserver/block_folder_test.go`.
+  The converse also holds: a **bare** entry (`"secret"`) blocks a *directory* of that
+  name too, not only a file, on every protocol. `blockListedEntry` matches the bare
+  name for dirs and `dirBlockListed` accepts both spellings. The HTTP listing
+  (`constructItems`) used to compare entries against the display name (`secret/`) via
+  the removed `removeItem`, so bare-blocked folders stayed listed and browsable over
+  HTTP only, and the GHSA-wh5w alias normalization was skipped (#389;
+  `httpserver/listing_block_test.go`). `constructItems` now filters in its loop via
+  `blockListedEntry`. Because block lists merge down from ancestors, a bare entry
+  hides every same-named dir *below* it as well. Never reintroduce a display-name
+  compare in a listing.
 - **Bulk download** zip walker enforces per-file ACL and excludes `.goshs` during the
   recursive walk (regression-tested in `httpserver/bulk_acl_test.go`) — a prior bug let
   parent-dir bulk selection bypass nested `.goshs` auth/block.

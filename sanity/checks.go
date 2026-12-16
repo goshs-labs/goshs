@@ -21,14 +21,19 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 	wd, _ := os.Getwd()
 
 	// Abspath for webroot
-	// Trim trailing / for linux/mac and \ for windows
-	opts.Webroot = strings.TrimSuffix(opts.Webroot, "/")
-	opts.Webroot = strings.TrimSuffix(opts.Webroot, "\\")
+	// Trim trailing / for linux/mac and \ for windows, but never past the
+	// filesystem root: "-d /" used to collapse to "" and silently serve the
+	// working directory instead of "/".
+	opts.Webroot = trimTrailingSeparators(opts.Webroot)
 	if !filepath.IsAbs(opts.Webroot) {
 		opts.Webroot, err = filepath.Abs(filepath.Join(wd, opts.Webroot))
 		if err != nil {
 			return opts, fmt.Errorf("Webroot cannot be constructed: %w", err)
 		}
+	} else {
+		// Clean an absolute webroot too ("/srv//share" -> "/srv/share") so it
+		// compares equal to the cleaned upload folder below.
+		opts.Webroot = filepath.Clean(opts.Webroot)
 	}
 
 	// Abspath for the upload folder as well. Both options.Parse and
@@ -42,9 +47,25 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 		if err != nil {
 			return opts, fmt.Errorf("Upload folder cannot be constructed: %w", err)
 		}
+	} else if opts.UploadFolder != "" {
+		// An absolute upload folder is cleaned as well. It is defaulted from the
+		// webroot *before* the trailing-slash trim above, so "-d /srv/share/"
+		// left it as "/srv/share/" while the webroot became "/srv/share", and the
+		// TUI status line (UploadFolder != Webroot) showed a spurious upload dir.
+		opts.UploadFolder = filepath.Clean(opts.UploadFolder)
 	}
 
 	return opts, nil
+}
+
+// trimTrailingSeparators strips trailing "/" and "\\" from p, stopping at a
+// filesystem root ("/", `C:\`) so that root keeps its separator.
+func trimTrailingSeparators(p string) string {
+	minLen := len(filepath.VolumeName(p)) + 1
+	for len(p) > minLen && (strings.HasSuffix(p, "/") || strings.HasSuffix(p, "\\")) {
+		p = p[:len(p)-1]
+	}
+	return p
 }
 
 // hasBasicAuthPassword reports whether a -b value ("user:pass", the user may be
