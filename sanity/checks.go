@@ -31,6 +31,19 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 		}
 	}
 
+	// Abspath for the upload folder as well. Both options.Parse and
+	// config.LoadConfig default it to the webroot before Sanitize runs, so a
+	// relative value stayed relative while the webroot above became absolute.
+	// sanitizePath(".", "/f") then yields "f", which is not prefixed by ".",
+	// and every PUT was rejected with "path escapes root". Relative upload
+	// folders resolve against the working directory, same as the webroot.
+	if opts.UploadFolder != "" && !filepath.IsAbs(opts.UploadFolder) {
+		opts.UploadFolder, err = filepath.Abs(filepath.Join(wd, opts.UploadFolder))
+		if err != nil {
+			return opts, fmt.Errorf("Upload folder cannot be constructed: %w", err)
+		}
+	}
+
 	return opts, nil
 }
 

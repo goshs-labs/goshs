@@ -50,3 +50,44 @@ func TestSanitize_DotBecomesAbsolute(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, wd, result.Webroot)
 }
+
+func TestSanitize_UploadFolderDotBecomesAbsolute(t *testing.T) {
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+
+	// options.Parse and config.LoadConfig both default the upload folder to the
+	// webroot before Sanitize runs, so "." is what a config file with
+	// "directory": "." leaves behind.
+	opts := &options.Options{Webroot: ".", UploadFolder: "."}
+	result, err := Sanitize(opts)
+	require.NoError(t, err)
+	require.Equal(t, wd, result.UploadFolder)
+}
+
+func TestSanitize_UploadFolderRelativeBecomesAbsolute(t *testing.T) {
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+
+	opts := &options.Options{Webroot: ".", UploadFolder: "relative/uploads"}
+	result, err := Sanitize(opts)
+	require.NoError(t, err)
+	require.True(t, filepath.IsAbs(result.UploadFolder))
+	require.Equal(t, filepath.Join(wd, "relative/uploads"), result.UploadFolder)
+}
+
+func TestSanitize_UploadFolderAbsoluteUnchanged(t *testing.T) {
+	opts := &options.Options{Webroot: ".", UploadFolder: "/absolute/uploads"}
+	result, err := Sanitize(opts)
+	require.NoError(t, err)
+	require.Equal(t, "/absolute/uploads", result.UploadFolder)
+}
+
+func TestSanitize_UploadFolderEmptyUnchanged(t *testing.T) {
+	// An empty upload folder means "not configured". Filling it in is the job of
+	// options.Parse and config.LoadConfig, which default it to the webroot, so
+	// Sanitize must not turn it into the working directory behind their back.
+	opts := &options.Options{Webroot: "/srv/share", UploadFolder: ""}
+	result, err := Sanitize(opts)
+	require.NoError(t, err)
+	require.Equal(t, "", result.UploadFolder)
+}
