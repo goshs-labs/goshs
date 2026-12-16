@@ -215,33 +215,6 @@ func TestApplyCustomAuth_BadFormat(t *testing.T) {
 	require.False(t, fs.applyCustomAuth(w, r, configFile{Auth: "invalidnoformat"}))
 }
 
-// ─── removeItem tests ────────────────────────────────────────────────────────
-
-func TestRemoveItem(t *testing.T) {
-	items := []item{
-		{Name: "a.txt"},
-		{Name: "b.txt"},
-		{Name: "c.txt"},
-	}
-	result := removeItem(items, "b.txt")
-	require.Len(t, result, 2)
-	require.Equal(t, "a.txt", result[0].Name)
-	require.Equal(t, "c.txt", result[1].Name)
-}
-
-func TestRemoveItem_NotFound(t *testing.T) {
-	items := []item{{Name: "a.txt"}, {Name: "b.txt"}}
-	result := removeItem(items, "z.txt")
-	require.Len(t, result, 2)
-}
-
-func TestRemoveItem_CaseInsensitive(t *testing.T) {
-	items := []item{{Name: "secret.txt"}, {Name: "other.txt"}}
-	result := removeItem(items, "SECRET.TXT")
-	require.Len(t, result, 1)
-	require.Equal(t, "other.txt", result[0].Name)
-}
-
 // ─── handleInfo tests ────────────────────────────────────────────────────────
 
 func TestHandleInfo(t *testing.T) {

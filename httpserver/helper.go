@@ -32,15 +32,6 @@ func sanitizePath(root, requestPath string) (string, error) {
 	return abs, nil
 }
 
-func removeItem(sSlice []item, name string) []item {
-	for idx, sliceItem := range sSlice {
-		if strings.EqualFold(name, sliceItem.Name) {
-			return append(sSlice[:idx], sSlice[idx+1:]...)
-		}
-	}
-	return sSlice
-}
-
 func (files *FileServer) PrintEmbeddedFiles() {
 	err := fs.WalkDir(embedded, ".",
 		func(path string, d fs.DirEntry, err error) error {

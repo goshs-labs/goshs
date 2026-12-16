@@ -767,7 +767,16 @@ func (fileS *FileServer) constructItems(fis []fs.FileInfo, relpath string, acl c
 		}
 		// Hide the chat's on-disk sink (uploads + persisted log) from the
 		// listing; the files remain directly reachable by their link.
-		if fi.Name() == ".goshs-chat" {
+		if fi.Name() == chatDirName {
+			continue
+		}
+		// Filter block-listed entries through the shared helper, like every
+		// other listing filter (webdavEnforceACL, ProtocolACL.visible, the
+		// ?search walk). Comparing the configured entry against the display
+		// name instead left a folder blocked by its bare name visible here
+		// while every other protocol hid it, and skipped the alias
+		// normalization of GHSA-wh5w-m4vw-7mjm.
+		if blockListedEntry(acl.Block, fi.Name(), fi.IsDir()) {
 			continue
 		}
 		item := item{}
@@ -810,13 +819,6 @@ func (fileS *FileServer) constructItems(fis []fs.FileInfo, relpath string, acl c
 		}
 		// Add to items slice
 		items = append(items, item)
-	}
-
-	// Remove 'block' files from items
-	if len(acl.Block) > 0 {
-		for _, i := range acl.Block {
-			items = removeItem(items, i)
-		}
 	}
 
 	// Sort slice all lowercase
