@@ -132,11 +132,11 @@ func blockListedEntry(block []string, name string, isDir bool) bool {
 }
 
 // dirBlockListed reports whether absPath is an existing directory hidden by a
-// "name/" entry in its parent's effective ACL — the check HTTP doDir applies
-// before listing a directory. Opening or listing such a directory is refused
-// on every protocol so its contents cannot be enumerated (GHSA-5v54-7vcp-2f4h).
-// The webroot has no parent entry and is never blocked. An unreadable parent
-// ACL fails closed.
+// bare-name or "name/" entry in its parent's effective ACL. HTTP doDir applies
+// the check before listing a directory. Opening or listing such a directory is
+// refused on every protocol so its contents cannot be enumerated
+// (GHSA-5v54-7vcp-2f4h). The webroot has no parent entry and is never blocked.
+// An unreadable parent ACL fails closed.
 func (fs *FileServer) dirBlockListed(absPath string) bool {
 	root := filepath.Clean(absPath)
 	if root == filepath.Clean(fs.Webroot) {
@@ -154,10 +154,10 @@ func (fs *FileServer) dirBlockListed(absPath string) bool {
 		return false
 	}
 	base := filepath.Base(root)
-	if blockListed(parentACL.Block, base+"/") {
+	if blockListedEntry(parentACL.Block, base, true) {
 		return true
 	}
-	return needsCanonical(base) && blockListed(parentACL.Block, canonicalBaseName(root)+"/")
+	return needsCanonical(base) && blockListedEntry(parentACL.Block, canonicalBaseName(root), true)
 }
 
 // isACLFilePath is isACLFileName for an absolute path, additionally resolving an
