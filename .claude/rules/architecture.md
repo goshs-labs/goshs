@@ -398,6 +398,16 @@ matching update.
   selection, the bulk walker (`filepath.SkipDir`) and the share-token mint. As
   documented, files *inside* a blocked folder stay reachable by exact path on every
   protocol (HTTP parity). Tests: `httpserver/block_folder_test.go`.
+  The converse also holds: a **bare** entry (`"secret"`) blocks a *directory* of that
+  name too, not only a file, on every protocol. `blockListedEntry` matches the bare
+  name for dirs and `dirBlockListed` accepts both spellings. The HTTP listing
+  (`constructItems`) used to compare entries against the display name (`secret/`) via
+  the removed `removeItem`, so bare-blocked folders stayed listed and browsable over
+  HTTP only, and the GHSA-wh5w alias normalization was skipped (#389;
+  `httpserver/listing_block_test.go`). `constructItems` now filters in its loop via
+  `blockListedEntry`. Because block lists merge down from ancestors, a bare entry
+  hides every same-named dir *below* it as well. Never reintroduce a display-name
+  compare in a listing.
 - **Bulk download** zip walker enforces per-file ACL and excludes `.goshs` during the
   recursive walk (regression-tested in `httpserver/bulk_acl_test.go`) — a prior bug let
   parent-dir bulk selection bypass nested `.goshs` auth/block.

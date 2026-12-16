@@ -29,6 +29,10 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 		if err != nil {
 			return opts, fmt.Errorf("Webroot cannot be constructed: %w", err)
 		}
+	} else {
+		// Clean an absolute webroot too ("/srv//share" -> "/srv/share") so it
+		// compares equal to the cleaned upload folder below.
+		opts.Webroot = filepath.Clean(opts.Webroot)
 	}
 
 	// Abspath for the upload folder as well. Both options.Parse and
@@ -42,6 +46,12 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 		if err != nil {
 			return opts, fmt.Errorf("Upload folder cannot be constructed: %w", err)
 		}
+	} else if opts.UploadFolder != "" {
+		// An absolute upload folder is cleaned as well. It is defaulted from the
+		// webroot *before* the trailing-slash trim above, so "-d /srv/share/"
+		// left it as "/srv/share/" while the webroot became "/srv/share", and the
+		// TUI status line (UploadFolder != Webroot) showed a spurious upload dir.
+		opts.UploadFolder = filepath.Clean(opts.UploadFolder)
 	}
 
 	return opts, nil
