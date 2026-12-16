@@ -322,3 +322,19 @@ func RegisterZeroconfMDNS(web bool, ssl bool, webPort int, webdav bool, webdavPo
 
 	return shutdownAll, nil
 }
+
+// WithinRoot reports whether the cleaned absolute path abs is root itself or
+// lies below it. A filesystem root ("/", `C:\`) already ends in a separator,
+// so naively appending one ("//") would reject every path under it and break
+// serving "-d /".
+func WithinRoot(root, abs string) bool {
+	root = filepath.Clean(root)
+	if abs == root {
+		return true
+	}
+	prefix := root
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
+	return strings.HasPrefix(abs, prefix)
+}

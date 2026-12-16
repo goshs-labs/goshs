@@ -134,3 +134,23 @@ func TestGetAllIPAddresses(t *testing.T) {
 		require.NotEmpty(t, ip, "IP address should not be empty")
 	}
 }
+
+func TestWithinRoot(t *testing.T) {
+	cases := []struct {
+		root, abs string
+		want      bool
+	}{
+		{"/srv/share", "/srv/share", true},
+		{"/srv/share", "/srv/share/f.txt", true},
+		{"/srv/share/", "/srv/share/f.txt", true},
+		{"/srv/share", "/srv/sharefoo/f.txt", false},
+		{"/srv/share", "/srv", false},
+		{"/srv/share", "/etc/passwd", false},
+		// Filesystem root: "-d /" must contain everything.
+		{"/", "/", true},
+		{"/", "/etc/passwd", true},
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, WithinRoot(c.root, c.abs), "WithinRoot(%q, %q)", c.root, c.abs)
+	}
+}

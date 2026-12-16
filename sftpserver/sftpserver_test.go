@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -228,4 +229,17 @@ func TestCmd(t *testing.T) {
 
 	err = cmdFile(root, req, "127.0.0.1", sftpserver)
 	require.Error(t, err)
+}
+
+func TestSanitizePath_FilesystemRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix path semantics")
+	}
+	abs, err := sanitizePath("/etc/passwd", "/")
+	require.NoError(t, err)
+	require.Equal(t, "/etc/passwd", abs)
+
+	abs, err = sanitizePath("/", "/")
+	require.NoError(t, err)
+	require.Equal(t, "/", abs)
 }

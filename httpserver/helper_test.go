@@ -120,3 +120,29 @@ func TestDenyForTokenAccess_WithoutToken(t *testing.T) {
 	require.False(t, denied)
 	require.Equal(t, 200, w.Code)
 }
+
+// "-d /": the traversal check used to demand a "//" prefix and rejected every
+// path, and stripping the webroot lost the leading slash.
+func TestSanitizePath_FilesystemRoot(t *testing.T) {
+	abs, err := sanitizePath("/", "/etc/passwd")
+	require.NoError(t, err)
+	require.Equal(t, "/etc/passwd", abs)
+
+	abs, err = sanitizePath("/", "/../../etc/passwd")
+	require.NoError(t, err)
+	require.Equal(t, "/etc/passwd", abs)
+
+	abs, err = sanitizePath("/", "/")
+	require.NoError(t, err)
+	require.Equal(t, "/", abs)
+}
+
+func TestWebrootRelPath(t *testing.T) {
+	fs := &FileServer{Webroot: "/srv/share"}
+	require.Equal(t, "/", fs.webrootRelPath("/srv/share"))
+	require.Equal(t, "/sub/f.txt", fs.webrootRelPath("/srv/share/sub/f.txt"))
+
+	root := &FileServer{Webroot: "/"}
+	require.Equal(t, "/", root.webrootRelPath("/"))
+	require.Equal(t, "/etc/passwd", root.webrootRelPath("/etc/passwd"))
+}

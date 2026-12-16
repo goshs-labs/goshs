@@ -2,6 +2,7 @@ package smbserver
 
 import (
 	"net"
+	"path/filepath"
 	"testing"
 
 	"github.com/hirochachacha/go-smb2"
@@ -64,4 +65,16 @@ func TestSMBAuthRequired(t *testing.T) {
 	require.False(t, (&SMBServer{}).authRequired(), "open mode without any auth")
 	require.True(t, (&SMBServer{GlobalAuth: true}).authRequired())
 	require.True(t, (&SMBServer{Username: "u"}).authRequired())
+}
+
+// "-d /": the escape check used to demand a "//" prefix and refused every path.
+func TestSafePath_FilesystemRoot(t *testing.T) {
+	s := &SMBServer{}
+	abs, err := s.safePath("/", `etc\passwd`)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join("/", "etc", "passwd"), abs)
+
+	abs, err = s.safePath("/", "")
+	require.NoError(t, err)
+	require.Equal(t, "/", abs)
 }

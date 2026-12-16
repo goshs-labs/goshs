@@ -289,6 +289,13 @@ matching update.
   unparseable hops fail closed to the last verified address; tests in
   `httpserver/whitelist_test.go`), `sanitizePath` (path traversal; deliberately
   does **not** double-URL-decode, to preserve literal `%`/`+` in filenames).
+  **`-d /` (serve the filesystem root) is supported**, so root-containment checks
+  must go through `utils.WithinRoot(root, abs)`. Never test for `root+separator`
+  (that becomes `//` for root `/` and rejects every path). HTTP `sanitizePath`, SMB
+  `safePath` and SFTP `sanitizePath` use it. Web paths come from
+  `FileServer.webrootRelPath` (keeps the leading `/`), and `sanity.Sanitize` trims
+  trailing separators only down to the root (`trimTrailingSeparators`). Previously
+  `-d /` silently served the working directory instead.
 - **The `.goshs` `block` list and the `.goshs` config-file guard match on a
   *filename*, so every on-disk name alias that resolves to the same file must be
   normalized before the compare, or the hide/deny is bypassed.** This is an

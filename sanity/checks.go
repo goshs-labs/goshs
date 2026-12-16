@@ -21,9 +21,10 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 	wd, _ := os.Getwd()
 
 	// Abspath for webroot
-	// Trim trailing / for linux/mac and \ for windows
-	opts.Webroot = strings.TrimSuffix(opts.Webroot, "/")
-	opts.Webroot = strings.TrimSuffix(opts.Webroot, "\\")
+	// Trim trailing / for linux/mac and \ for windows, but never past the
+	// filesystem root: "-d /" used to collapse to "" and silently serve the
+	// working directory instead of "/".
+	opts.Webroot = trimTrailingSeparators(opts.Webroot)
 	if !filepath.IsAbs(opts.Webroot) {
 		opts.Webroot, err = filepath.Abs(filepath.Join(wd, opts.Webroot))
 		if err != nil {
@@ -55,6 +56,16 @@ func Sanitize(opts *options.Options) (*options.Options, error) {
 	}
 
 	return opts, nil
+}
+
+// trimTrailingSeparators strips trailing "/" and "\\" from p, stopping at a
+// filesystem root ("/", `C:\`) so that root keeps its separator.
+func trimTrailingSeparators(p string) string {
+	minLen := len(filepath.VolumeName(p)) + 1
+	for len(p) > minLen && (strings.HasSuffix(p, "/") || strings.HasSuffix(p, "\\")) {
+		p = p[:len(p)-1]
+	}
+	return p
 }
 
 // hasBasicAuthPassword reports whether a -b value ("user:pass", the user may be

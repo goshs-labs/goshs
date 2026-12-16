@@ -114,3 +114,14 @@ func TestSanitize_AbsolutePathsCleaned(t *testing.T) {
 	require.Equal(t, filepath.Join(root, "share"), result.Webroot)
 	require.Equal(t, filepath.Join(root, "uploads"), result.UploadFolder)
 }
+
+// "-d /" used to trim to "" and resolve to the working directory.
+func TestSanitize_FilesystemRootKept(t *testing.T) {
+	for _, in := range []string{"/", "//"} {
+		opts := &options.Options{Webroot: in, UploadFolder: in}
+		result, err := Sanitize(opts)
+		require.NoError(t, err)
+		require.Equal(t, "/", result.Webroot, "webroot for %q", in)
+		require.Equal(t, "/", result.UploadFolder, "upload folder for %q", in)
+	}
+}

@@ -476,10 +476,7 @@ func (fs *FileServer) handler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	// Relative path used by templates
-	upath := strings.TrimPrefix(open, filepath.Clean(fs.Webroot))
-	if upath == "" {
-		upath = "/"
-	}
+	upath := fs.webrootRelPath(open)
 
 	// Check if you are in a dir
 	// disable G304 (CWE-22): Potential file inclusion via variable
@@ -1115,10 +1112,7 @@ func (fs *FileServer) CreateShareHandler(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Invalid path", http.StatusBadRequest)
 		return
 	}
-	upath := strings.TrimPrefix(fpath, filepath.Clean(fs.Webroot))
-	if upath == "" {
-		upath = "/"
-	}
+	upath := fs.webrootRelPath(fpath)
 
 	var expires time.Time
 	var downloadLimit int
