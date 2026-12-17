@@ -40,6 +40,47 @@ func newTestFileServer(t *testing.T, webroot string) (*FileServer, func()) {
 	return fs, func() {} // hub goroutine is cleaned up by process exit in tests
 }
 
+type headerCountRecorder struct {
+	*httptest.ResponseRecorder
+	writes int
+}
+
+func (w *headerCountRecorder) WriteHeader(status int) {
+	w.writes++
+	w.ResponseRecorder.WriteHeader(status)
+}
+
+func TestDirectoryAuthSingleResponse(t *testing.T) {
+	root := aclTree(t)
+	fs, cleanup := newTestFileServer(t, root)
+	defer cleanup()
+
+	for _, tc := range []struct {
+		name, auth     string
+		status, writes int
+	}{
+		{"no credentials", "", http.StatusUnauthorized, 1},
+		{"wrong password", basicAuthHeader("user", "wrong"), http.StatusUnauthorized, 1},
+		{"valid credentials", basicAuthHeader("user", "pass"), http.StatusOK, 0},
+		{"public directory", "", http.StatusOK, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := "/protected/"
+			if tc.name == "public directory" {
+				path = "/"
+			}
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			if tc.auth != "" {
+				r.Header.Set("Authorization", tc.auth)
+			}
+			w := &headerCountRecorder{ResponseRecorder: httptest.NewRecorder()}
+			fs.handler(w, r)
+			require.Equal(t, tc.status, w.Code)
+			require.Equal(t, tc.writes, w.writes)
+		})
+	}
+}
+
 // CreateShareHandler must not dereference a nil os.FileInfo when the target
 // path cannot be stat'd (regression for the missing return after http.Error).
 func TestCreateShareHandler_StatError_NoPanic(t *testing.T) {
