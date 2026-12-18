@@ -3,9 +3,11 @@ package httpserver
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -163,6 +165,27 @@ func TestSearch_RootACLEnforced(t *testing.T) {
 	status, sr := doSearch(t, base, "/?search=findme", "admin", "rootpass")
 	require.Equal(t, http.StatusOK, status)
 	require.Contains(t, searchPaths(sr), "/findme-public.txt")
+}
+
+// applyCustomAuth answers the request itself when the webroot ACL is not
+// satisfied, so the search handler must only return. Answering a second time
+// sent the error page twice in one body and logged the request twice.
+func TestSearch_UnauthorizedSingleResponse(t *testing.T) {
+	root := searchTreeFixture(t)
+	hash, err := bcrypt.GenerateFromPassword([]byte("rootpass"), bcrypt.MinCost)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".goshs"), fmt.Appendf(nil, `{"auth":"admin:%s"}`, hash), 0o644))
+	_, base := startGateServer(t, root, &options.Options{}, nil)
+
+	resp, err := http.Get(base + "/?search=findme")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	require.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	require.Equal(t, `Basic realm="Filebased Restricted"`, resp.Header.Get("WWW-Authenticate"))
+	require.Equal(t, 1, strings.Count(string(body), "</html>"), "error page rendered more than once")
 }
 
 func TestSearch_TermTooShort(t *testing.T) {
