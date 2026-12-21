@@ -69,8 +69,10 @@ func (fs *FileServer) search(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		logger.Errorf("error reading file based access config: %+v", err)
 	}
+	// applyCustomAuth has already written the 401 and the WWW-Authenticate
+	// header on every failure path, so just stop here. Answering again renders
+	// the error page a second time and logs the request twice.
 	if ok := fs.applyCustomAuth(w, req, rootACL); !ok {
-		fs.handleError(w, req, fmt.Errorf("unauthorized"), http.StatusUnauthorized)
 		return
 	}
 
