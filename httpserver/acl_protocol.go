@@ -196,6 +196,20 @@ func (p *ProtocolACL) Allowed(absPath string) bool {
 	if rel, err := filepath.Rel(p.fs.Webroot, absPath); err == nil && containsACLName(rel) {
 		return false
 	}
+	// On Windows a ':' addresses an NTFS alternate data stream, and
+	// "name::$DATA" is the main stream of "name" itself, so a stream spelling
+	// opens the very same file while matching neither the block list nor the
+	// .goshs guard, both of which compare names. sanitizePath refuses these for
+	// HTTP and WebDAV (GHSA-8cm9-r3wh-pf4x); the credential-less protocols do
+	// not go through it, so refuse them here as well. The check is on the
+	// webroot-relative path, so the volume name of absPath ("C:") does not
+	// count, and a path outside the webroot is denied rather than skipped.
+	if rejectStreamNames {
+		rel, err := filepath.Rel(p.fs.Webroot, absPath)
+		if err != nil || strings.ContainsRune(rel, ':') {
+			return false
+		}
+	}
 	governing := absPath
 	if info, err := os.Stat(absPath); err != nil || !info.IsDir() {
 		governing = filepath.Dir(absPath)
