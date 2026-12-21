@@ -266,6 +266,22 @@ func TestEmitCollabEvent(t *testing.T) {
 	require.Equal(t, "body", string(body))
 }
 
+// The captured body is capped: it is read on unauthenticated routes and kept in
+// the hub ring buffer, so an unbounded read grew the heap without limit
+// (GHSA-wmcq-72q4-p849).
+func TestEmitCollabEvent_BodyCapped(t *testing.T) {
+	fs, cleanup := newTestFileServer(t, t.TempDir())
+	defer cleanup()
+
+	exact := strings.Repeat("a", maxCollabBody)
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(exact))
+	require.Equal(t, exact, string(fs.emitCollabEvent(r, http.StatusOK)))
+
+	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(exact+"overflow"))
+	body := fs.emitCollabEvent(r, http.StatusOK)
+	require.Equal(t, exact+collabTruncatedMarker, string(body))
+}
+
 // ─── handler tests ───────────────────────────────────────────────────────────
 
 func TestHandler_Favicon(t *testing.T) {

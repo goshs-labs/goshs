@@ -11,13 +11,26 @@ import (
 	"goshs.de/goshs/v2/ws"
 )
 
+// maxCollabBody caps how much of a request body is captured for the
+// collaborator feed, the log and webhooks. Bodies are read on unauthenticated
+// routes (logOnly, mkdir, error paths) and every event is retained in the hub's
+// ring buffer, so an unbounded read let a client grow the heap without limit
+// (GHSA-wmcq-72q4-p849, declined as an advisory, fixed as a bug).
+const maxCollabBody = 64 << 10
+
+// collabTruncatedMarker is appended to a captured body that hit maxCollabBody.
+const collabTruncatedMarker = "\n[goshs: body truncated]"
+
 func (fs *FileServer) emitCollabEvent(r *http.Request, status int) []byte {
 	// Emit HTTP log event to webhook
-	body, err := io.ReadAll(r.Body)
+	defer r.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxCollabBody+1))
 	if err != nil {
 		logger.Errorf("Failed to read request body: %v", err)
 	}
-	defer r.Body.Close()
+	if len(body) > maxCollabBody {
+		body = append(body[:maxCollabBody:maxCollabBody], collabTruncatedMarker...)
+	}
 
 	// Flatten headers into a simple map (join multi-value headers with ", ").
 	// Strip sensitive headers so they are never exposed on the collaborator feed:

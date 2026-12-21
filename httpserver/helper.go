@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/skip2/go-qrcode"
@@ -18,13 +19,27 @@ import (
 	"goshs.de/goshs/v2/utils"
 )
 
+// rejectStreamNames makes sanitizePath refuse ':' in request paths. It is a
+// variable so tests can exercise the Windows behaviour on any OS.
+var rejectStreamNames = runtime.GOOS == "windows"
+
 // sanitizePath validates that requestPath stays within root after cleaning. It
 // returns the absolute path on success, or an error if the path would escape
 // root (path traversal). requestPath is expected to be already URL-decoded
 // (net/http decodes r.URL.Path and query values), so it must not be decoded
 // again here — doing so would corrupt legitimate names containing '%' or '+'.
+//
+// On Windows a ':' in a name addresses an NTFS alternate data stream, and
+// "name::$DATA" is the main stream of "name" itself: an alias that every
+// name-based check (.goshs guard, block list) would miss. No regular Windows
+// file name can contain ':', so such paths are refused outright, matching the
+// SMB server's ADS handling (GHSA-8cm9-r3wh-pf4x, declined as an advisory, fixed
+// as a bug). On other systems ':' is an ordinary file name character.
 func sanitizePath(root, requestPath string) (string, error) {
 	clean := filepath.Clean("/" + strings.TrimLeft(requestPath, "/"))
+	if rejectStreamNames && strings.ContainsRune(clean, ':') {
+		return "", fmt.Errorf("alternate data stream paths are not supported: %q", requestPath)
+	}
 	abs := filepath.Join(root, clean)
 	if !utils.WithinRoot(root, abs) {
 		return "", fmt.Errorf("path escapes root: %q", requestPath)
