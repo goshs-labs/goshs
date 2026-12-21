@@ -6,7 +6,7 @@ _goshs() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     (( COMP_CWORD > 0 )) && prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local flags="--completion \
+    local flags="--completion --print-completion \
 -i --ip -p --port -d --dir -w --webdav -wp --webdav-port \
 -ro --read-only -uo --upload-only -uf --upload-folder -mu --max-upload \
 -nh --no-http -nc --no-chat -pc --persist-chat -pci --persist-chat-images \
@@ -27,7 +27,7 @@ _goshs() {
 -C --config -P --print-config -u --user --update -m --mdns -V --verbose -v"
 
     # --completion flag: offer shell names as values
-    if [[ $prev == "--completion" ]]; then
+    if [[ $prev == "--completion" || $prev == "--print-completion" ]]; then
         COMPREPLY=( $(compgen -W "bash fish zsh" -- "$cur") )
         return 0
     fi

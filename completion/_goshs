@@ -5,6 +5,7 @@ _goshs() {
 
     _arguments -C \
         '--completion[Install shell tab completion]:shell:(bash fish zsh)' \
+        '--print-completion[Print shell tab completion to stdout]:shell:(bash fish zsh)' \
         '(-i --ip)'{-i,--ip}'[IP or interface to listen on]:ip address' \
         '(-p --port)'{-p,--port}'[Port to listen on]:port number' \
         '(-d --dir)'{-d,--dir}'[Web root directory]:directory:_files -/' \

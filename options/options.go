@@ -240,6 +240,7 @@ func Parse() (*Options, bool) {
 	hashLong := flag.Bool("hash", false, "hash")
 	version := flag.Bool("v", false, "goshs version")
 	comp := flag.String("completion", "", "shell for completion (bash, fish, zsh)")
+	printComp := flag.String("print-completion", "", "print completion script to stdout (bash, fish, zsh)")
 
 	flag.Usage = usage()
 
@@ -249,7 +250,7 @@ func Parse() (*Options, bool) {
 	opts.TemplateVars = []string(tplVars)
 
 	// Check and execute one-shot functions and execute -> early exit
-	oneShotFunctions(upd, hash, hashLong, version, comp)
+	oneShotFunctions(upd, hash, hashLong, version, comp, printComp)
 
 	// Check for print config flag
 	if *printConfig || *printConfigLong {
@@ -385,6 +386,7 @@ Misc options:
   -v                  Print the current goshs version
 
       --completion    Install shell tab completion (bash|fish|zsh)
+      --print-completion Print shell tab completion to stdout (bash|fish|zsh)
 
 Usage examples:
   Start with default values:    	./goshs
@@ -405,7 +407,7 @@ Usage examples:
 	}
 }
 
-func oneShotFunctions(upd, hash, hashLong, version *bool, comp *string) {
+func oneShotFunctions(upd, hash, hashLong, version *bool, comp, printComp *string) {
 	// Check for update flag
 	if *upd {
 		err := update.UpdateTool(goshsversion.GoshsVersion)
@@ -436,6 +438,14 @@ func oneShotFunctions(upd, hash, hashLong, version *bool, comp *string) {
 	if *comp != "" {
 		if err := completion.Install(*comp); err != nil {
 			logger.Fatalf("completion install failed: %+v", err)
+		}
+		os.Exit(0)
+	}
+
+	// Check for print-completion flag
+	if *printComp != "" {
+		if err := completion.Print(*printComp); err != nil {
+			logger.Fatalf("printing completion failed: %+v", err)
 		}
 		os.Exit(0)
 	}

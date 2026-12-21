@@ -42,6 +42,38 @@ func Install(shell string) error {
 	}
 }
 
+// Print writes the completion script for the given shell to stdout, so the
+// caller can redirect it to a directory of their choosing, e.g.
+//
+//	goshs --print-completion zsh > ~/.oh-my-zsh/custom/completions/_goshs
+//
+// Pass an empty string to auto-detect from $SHELL. Nothing but the script is
+// written to stdout (status messages go to stderr) so the output stays pipeable.
+func Print(shell string) error {
+	if shell == "" {
+		shell = detectShell()
+		if shell == "" {
+			return fmt.Errorf("could not detect shell; pass bash, fish, or zsh explicitly")
+		}
+		fmt.Fprintf(os.Stderr, "Detected shell: %s\n", shell)
+	}
+
+	var script []byte
+	switch shell {
+	case "bash":
+		script = bashScript
+	case "fish":
+		script = fishScript
+	case "zsh":
+		script = zshScript
+	default:
+		return fmt.Errorf("unsupported shell %q — supported: bash, fish, zsh", shell)
+	}
+
+	_, err := os.Stdout.Write(script)
+	return err
+}
+
 func detectShell() string {
 	s := os.Getenv("SHELL")
 	if s == "" {

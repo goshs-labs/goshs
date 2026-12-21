@@ -3,8 +3,9 @@
 # Disable file completion by default
 complete -c goshs -f
 
-# --completion flag with shell name as value
+# --completion / --print-completion flags with shell name as value
 complete -c goshs -l completion -d 'Install shell tab completion' -r -a 'bash fish zsh'
+complete -c goshs -l print-completion -d 'Print shell tab completion to stdout' -r -a 'bash fish zsh'
 
 # Web server
 complete -c goshs -s i -l ip           -d 'IP or interface to listen on (default: 0.0.0.0)'
