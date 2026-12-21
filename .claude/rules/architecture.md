@@ -321,6 +321,12 @@ matching update.
   **GHSA-8v6q-gvgc-m3vq** (dup **GHSA-fqxq-xh82-pcgh**). Regression tests (symlink-reproduced
   on Linux): `httpserver/security_bypass_test.go`, `httpserver/rename_acl_test.go`. When
   adding a new block/`.goshs` check — read *or* write — route it through these helpers.
+  The next alias, **NTFS stream syntax** (`name::$DATA` = the main stream, `name:stream`),
+  is refused centrally: `sanitizePath` rejects any `:` in the request path when
+  `rejectStreamNames` (= Windows) is set, so every HTTP/WebDAV route (all go through
+  it) gets 400/not-found. On other OSes `:` stays a legal name character. Reported as
+  GHSA-8cm9-r3wh-pf4x, **declined as an advisory** (out of scope per SECURITY.md) and fixed
+  as a bug. SMB has its own ADS null-sink (below). Tests: `httpserver/ads_stream_test.go`.
 - **The `.goshs` per-folder ACL must be enforced on *every* protocol that serves the
   webroot, not just HTTP.** HTTP uses `applyCustomAuth`/`aclSatisfied`; WebDAV uses
   `webdavEnforceACL`/`aclFile.Readdir`. Credential-less transfer protocols (SFTP)
@@ -552,6 +558,11 @@ matching update.
   any webroot-serving server is on (`servesWebroot`: HTTP, WebDAV, FTP, TFTP, SMB) — same
   idea as the config-file-in-webroot check in `sanity.Check`. Tests:
   `sanity/webroot_secrets_test.go`, `tui/export_dir_test.go`.
+- **Collaborator body capture is capped.** `emitCollabEvent` reads at most
+  `maxCollabBody` (64 KiB) of a request body, adds `collabTruncatedMarker` past that,
+  and runs on unauthenticated routes (`logOnly`, mkdir, error paths). Every event is
+  kept in the hub's 1000-entry ring buffer, so an unbounded `io.ReadAll` was a heap
+  DoS. Reported as GHSA-wmcq-72q4-p849, declined (DoS is out of scope) and fixed as a bug.
 - The rogue protocol servers (SMB/LDAP/SMTP/DNS) capture credentials/NTLM by design;
   changes there have real security impact.
 - **`--no-delete` / `--upload-only` mean "no destruction of existing content" across
