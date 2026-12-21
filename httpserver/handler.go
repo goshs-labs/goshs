@@ -1290,6 +1290,7 @@ func (fs *FileServer) ShareHandler(w http.ResponseWriter, r *http.Request) {
 			fs.handleError(w, r, err, http.StatusInternalServerError)
 			return
 		}
+		defer file.Close()
 		// Resolve the effective .goshs ACL for the file's directory instead of
 		// handing sendFile an empty configFile{}. A zero ACL has Auth=="" and
 		// Block==nil, so both the per-directory basic-auth and block-list guards
