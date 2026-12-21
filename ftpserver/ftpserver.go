@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	ftplib "github.com/fclairamb/ftpserverlib"
@@ -102,6 +103,13 @@ func (s *FTPServer) HandleWebhookSend(action, path, ip string, blocked bool) {
 // mainDriver implements ftplib.MainDriver
 type mainDriver struct {
 	srv *FTPServer
+
+	// The -ss certificate is generated once per server. ftpserverlib asks for
+	// the TLS config on every FEAT (and on AUTH), before login, and ca.Setup()
+	// generates two RSA-4096 keys, so it must not run on every call.
+	selfSignedOnce sync.Once
+	selfSignedCfg  *tls.Config
+	selfSignedErr  error
 }
 
 func (d *mainDriver) GetSettings() (*ftplib.Settings, error) {
@@ -189,11 +197,15 @@ func (d *mainDriver) GetTLSConfig() (*tls.Config, error) {
 		return nil, fmt.Errorf("TLS not configured")
 	}
 	if d.srv.SelfSigned {
-		cfg, _, _, err := ca.Setup()
-		if err != nil {
-			return nil, fmt.Errorf("generating self-signed cert for FTP TLS: %w", err)
-		}
-		return cfg, nil
+		d.selfSignedOnce.Do(func() {
+			cfg, _, _, err := ca.Setup()
+			if err != nil {
+				d.selfSignedErr = fmt.Errorf("generating self-signed cert for FTP TLS: %w", err)
+				return
+			}
+			d.selfSignedCfg = cfg
+		})
+		return d.selfSignedCfg, d.selfSignedErr
 	}
 	if d.srv.MyCert == "" || d.srv.MyKey == "" {
 		return nil, fmt.Errorf("TLS cert or key not provided")
