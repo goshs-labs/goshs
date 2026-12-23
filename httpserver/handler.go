@@ -391,12 +391,9 @@ func (fs *FileServer) earlyBreakParameters(w http.ResponseWriter, req *http.Requ
 			return true
 		}
 		if err := fs.embedded(w, req); err != nil {
-			if !fs.Invisible {
-				body := fs.emitCollabEvent(req, http.StatusNotFound)
-				logger.LogRequest(req, http.StatusNotFound, fs.Verbose, fs.Webhook, body)
-			} else {
-				fs.handleInvisible(w)
-			}
+			// handleError sends the 404 (the old code only logged it, so the
+			// client got an empty 200) and hijacks the connection when invisible.
+			fs.handleError(w, req, err, http.StatusNotFound)
 			return true
 		}
 		body := fs.emitCollabEvent(req, http.StatusOK)
