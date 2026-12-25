@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -108,4 +110,28 @@ func TestBulkDownload_ParentSelected_HonoursNestedBlockList(t *testing.T) {
 	names := zipEntryNames(t, w.Body.Bytes())
 	require.Contains(t, names, "sub/ok.txt")
 	require.NotContains(t, names, "sub/secret.txt", "block-listed file in nested .goshs must not be archived")
+}
+
+// Entries are named relative to the webroot. Removing every occurrence of the
+// webroot from the path broke this for "/" and for a tree that repeats it.
+func TestBulkDownload_EntryNamesRelativeToWebroot(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.VolumeName(dir) + string(filepath.Separator)
+	inner := strings.TrimPrefix(dir, filepath.VolumeName(dir))
+	repeated := filepath.Join(dir, "backup", inner)
+	require.NoError(t, os.MkdirAll(repeated, 0755))
+	require.NoError(t, os.WriteFile(filepath.Join(repeated, "c.txt"), []byte("c"), 0644))
+	want := "backup" + filepath.ToSlash(inner) + "/c.txt"
+
+	for _, tc := range []struct{ webroot, file, want string }{
+		{dir, "/backup", want},
+		{root, filepath.ToSlash(inner), strings.TrimPrefix(filepath.ToSlash(inner), "/") + "/" + want},
+	} {
+		fs, _ := newTestFileServer(t, tc.webroot)
+		w := httptest.NewRecorder()
+		fs.bulkDownload(w, httptest.NewRequest(http.MethodGet, "/?bulk&file="+url.QueryEscape(tc.file), nil))
+
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, []string{tc.want}, zipEntryNames(t, w.Body.Bytes()), "webroot %s", tc.webroot)
+	}
 }
