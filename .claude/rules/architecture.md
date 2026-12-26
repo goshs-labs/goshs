@@ -554,7 +554,7 @@ matching update.
   `config.Dir()/exports/` (0700/0600; `tui.exportDir`, overridable via `exportDirFn` in
   tests) instead of the CWD, **GHSA-87hr-p7g9-523r**. Defence in depth:
   `sanity.FurtherProcessing` → `checkSecretsOutsideWebroot` refuses to start when
-  `-sk`/`-sc`/`-p12`/`-o`/`-fhk` (SFTP host key, **GHSA-m7cv-3537-fq64**) resolve (symlink-aware `pathInside`) inside the webroot while
+  `-sk`/`-sc`/`-p12`/`-o`/`-fhk` (SFTP host key, **GHSA-m7cv-3537-fq64**) resolve (`pathInside`: compares existing ancestors with `os.SameFile`, never by spelling, so symlinks and alternate-case paths on macOS/Windows are caught) inside the webroot while
   any webroot-serving server is on (`servesWebroot`: HTTP, WebDAV, FTP, TFTP, SMB) — same
   idea as the config-file-in-webroot check in `sanity.Check`. Tests:
   `sanity/webroot_secrets_test.go`, `tui/export_dir_test.go`.
