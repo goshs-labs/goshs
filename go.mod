@@ -9,7 +9,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/coder/websocket v1.8.16
 	github.com/emersion/go-smtp v0.26.0
-	github.com/fclairamb/ftpserverlib v0.34.0
+	github.com/fclairamb/ftpserverlib v0.35.0
 	github.com/gliderlabs/ssh v0.3.8
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/google/go-github/v85 v85.0.0
