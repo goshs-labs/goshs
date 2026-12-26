@@ -21,8 +21,6 @@ import (
 	"goshs.de/goshs/v2/utils"
 )
 
-var authorizedKeysMap map[string]bool
-
 // errACLDenied is returned when a per-folder .goshs ACL forbids an SFTP
 // operation: the target directory (or a file's parent) sets an Auth requirement
 // an SFTP client cannot present, or the target is block-listed (GHSA-2m7f-jq4x-rcj7).
