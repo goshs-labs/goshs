@@ -133,12 +133,12 @@ func (s *SFTPServer) Start() error {
 
 	// User authorized_keys if provided
 	if s.KeyFile != "" {
-		authorizedKeysMap, err = loadAuthorizedKeys(s.KeyFile)
+		authorizedKeys, err := loadAuthorizedKeys(s.KeyFile)
 		if err != nil {
 			return err
 		}
 		sshServer.PublicKeyHandler = func(ctx ssh.Context, key ssh.PublicKey) bool {
-			return authorizedKeysMap[string(key.Marshal())]
+			return authorizedKeys[string(key.Marshal())]
 		}
 	}
 
