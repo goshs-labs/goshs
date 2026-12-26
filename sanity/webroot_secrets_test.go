@@ -70,3 +70,26 @@ func TestFurtherProcessing_SecretsInWebrootAllowedWhenNotServed(t *testing.T) {
 	_, err := FurtherProcessing(&options.Options{Webroot: webroot, NoHTTP: true, DNS: true, MyKey: filepath.Join(webroot, "key")})
 	require.NoError(t, err)
 }
+
+// On a case-insensitive filesystem (macOS, Windows) an alternate-case spelling
+// of the webroot is still the webroot.
+func TestPathInside_AlternateCasing(t *testing.T) {
+	dir := t.TempDir()
+	webroot := filepath.Join(dir, "webroot")
+	require.NoError(t, os.Mkdir(webroot, 0755))
+	alias := filepath.Join(dir, "WEBROOT")
+	if _, err := os.Stat(alias); err != nil {
+		t.Skip("case-sensitive filesystem")
+	}
+	require.True(t, pathInside(webroot, filepath.Join(alias, "key")))
+}
+
+// A webroot reached through a symlink still contains paths whose parent
+// directories do not exist yet.
+func TestPathInside_SymlinkedWebrootMissingParent(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skipf("symlinks unsupported: %v", err)
+	}
+	require.True(t, pathInside(link, filepath.Join(link, "a", "b", "key")))
+}

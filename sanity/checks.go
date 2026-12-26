@@ -285,28 +285,38 @@ func servesWebroot(opts *options.Options) bool {
 	return !opts.NoHTTP || opts.WebDav || opts.FTP || opts.TFTP || opts.SMB
 }
 
-// pathInside reports whether p lies inside the directory root. Both are made
-// absolute and, where they exist, symlink-resolved (p's parent if p itself
-// does not exist yet).
+// pathInside reports whether p lies inside the directory root. p itself and any
+// number of its parents may not exist yet. Existing ancestors are compared with
+// os.SameFile rather than by spelling, so symlinks and alternate-case names on
+// case-insensitive filesystems (macOS, Windows) cannot hide the containment.
 func pathInside(root, p string) bool {
-	resolve := func(x string) string {
-		abs, err := filepath.Abs(x)
-		if err != nil {
-			return filepath.Clean(x)
-		}
-		if r, err := filepath.EvalSymlinks(abs); err == nil {
-			return r
-		}
-		if r, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-			return filepath.Join(r, filepath.Base(abs))
-		}
-		return abs
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		abs = filepath.Clean(p)
 	}
-	rel, err := filepath.Rel(resolve(root), resolve(p))
+	// Resolve the deepest existing ancestor: a symlink's lexical parent is not
+	// the parent of its target.
+	for dir := abs; ; dir = filepath.Dir(dir) {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			abs = r
+			break
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	rootInfo, err := os.Stat(root)
 	if err != nil {
 		return false
 	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	for dir := abs; ; dir = filepath.Dir(dir) {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(rootInfo, info) {
+			return true
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }
 
 // checkSecretsOutsideWebroot refuses to start when goshs would serve its own

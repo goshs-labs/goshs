@@ -270,6 +270,15 @@ func TestDispatchReadPump_ClearSMB(t *testing.T) {
 	client.dispatchReadPump(Packet{Type: "clearSMB"})
 	require.Equal(t, 0, len(hub.SMBLog.Last(10)))
 }
+
+// hubHasClient reads the client map under the hub lock; Run mutates it
+// concurrently.
+func hubHasClient(h *Hub, c *Client) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.clients[c]
+}
+
 func TestHub_Run(t *testing.T) {
 	cb := &chat.Chat{} // Use a mock or real instance as needed
 	hub := NewHub(cb, false)
@@ -288,7 +297,7 @@ func TestHub_Run(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 
 	// Check clients are registered
-	if !hub.clients[client1] || !hub.clients[client2] {
+	if !hubHasClient(hub, client1) || !hubHasClient(hub, client2) {
 		t.Fatal("clients not registered correctly")
 	}
 
@@ -312,7 +321,7 @@ func TestHub_Run(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// client1 should be removed and its channel closed
-	if _, ok := hub.clients[client1]; ok {
+	if hubHasClient(hub, client1) {
 		t.Fatal("client1 not removed after unregister")
 	}
 	select {
@@ -501,8 +510,11 @@ func TestServeWS(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Check hub has one registered client
-	if len(hub.clients) != 1 {
-		t.Fatalf("expected 1 client registered, got %d", len(hub.clients))
+	hub.mu.RLock()
+	n := len(hub.clients)
+	hub.mu.RUnlock()
+	if n != 1 {
+		t.Fatalf("expected 1 client registered, got %d", n)
 	}
 }
 

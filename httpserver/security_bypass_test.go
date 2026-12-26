@@ -192,6 +192,16 @@ func TestBlockListed_CaseInsensitive(t *testing.T) {
 	require.False(t, blockListed(block, "other.txt"))
 }
 
+// linkAlias makes alias open the same file as target. On a case-insensitive
+// filesystem (macOS, Windows) an alternate-case alias already does.
+func linkAlias(t *testing.T, target, alias string) {
+	t.Helper()
+	if _, err := os.Stat(alias); err == nil {
+		return
+	}
+	require.NoError(t, os.Symlink(target, alias))
+}
+
 // On a case-insensitive filesystem sendFile receives the filename in the
 // attacker's casing (os.File.Stat().Name() returns the basename of the path
 // passed to os.Open). Before the fix the case-sensitive comparison let it
@@ -199,7 +209,7 @@ func TestBlockListed_CaseInsensitive(t *testing.T) {
 func TestSendFile_BlockedByACL_AlternateCasing(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("TOP-SECRET"), 0644))
-	require.NoError(t, os.Symlink(filepath.Join(dir, "secret.txt"), filepath.Join(dir, "SECRET.TXT")))
+	linkAlias(t, filepath.Join(dir, "secret.txt"), filepath.Join(dir, "SECRET.TXT"))
 	fs, cleanup := newTestFileServer(t, dir)
 	defer cleanup()
 
@@ -219,7 +229,7 @@ func TestSendFile_BlockedByACL_AlternateCasing(t *testing.T) {
 func TestSendFile_GoshsACLFile_AlternateCasing(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".goshs"), []byte(`{"block":["secret.txt"]}`), 0644))
-	require.NoError(t, os.Symlink(filepath.Join(dir, ".goshs"), filepath.Join(dir, ".GOSHS")))
+	linkAlias(t, filepath.Join(dir, ".goshs"), filepath.Join(dir, ".GOSHS"))
 	fs, cleanup := newTestFileServer(t, dir)
 	defer cleanup()
 
