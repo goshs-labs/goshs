@@ -491,11 +491,14 @@ func (fs *FileServer) bulkDownload(w http.ResponseWriter, req *http.Request) {
 
 		// walkPath is fs.Webroot + file relative path
 		// this would result in a lot of nested folders
-		// so we are stripping fs.Webroot again from the structure of the zip file
-		// Leaving us with the relative path of the file
-		zippath := strings.ReplaceAll(walkPath, fs.Webroot, "")
+		// so we only keep the path relative to fs.Webroot in the zip file.
+		// Zip entry names use forward slashes on every platform.
+		zippath, err := filepath.Rel(fs.Webroot, walkPath)
+		if err != nil {
+			return err
+		}
 		header := &zip.FileHeader{
-			Name:     zippath[1:],
+			Name:     filepath.ToSlash(zippath),
 			Method:   zip.Deflate,
 			Modified: info.ModTime(),
 		}
