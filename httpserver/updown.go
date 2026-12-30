@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"archive/zip"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -117,7 +118,8 @@ func (fs *FileServer) replaceFile(savepath string, body io.Reader) error {
 	}
 
 	mode := os.FileMode(0644)
-	if info, err := os.Stat(savepath); err == nil {
+	info, statErr := os.Stat(savepath)
+	if statErr == nil {
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("%s is not a regular file", savepath)
 		}
@@ -135,13 +137,19 @@ func (fs *FileServer) replaceFile(savepath string, body io.Reader) error {
 		mode = info.Mode().Perm()
 	}
 
-	tmp, err := os.CreateTemp(filepath.Dir(savepath), ".goshs-put-*.tmp")
+	// Not os.CreateTemp, new files should get their mode from the umask.
+	tmpPath := filepath.Join(filepath.Dir(savepath), ".goshs-put-"+rand.Text()+".tmp")
+	// #nosec G304
+	tmp, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	// CreateTemp uses 0600
-	_ = tmp.Chmod(mode)
+	defer os.Remove(tmpPath)
+	if statErr == nil {
+		// chown first, it may clear mode bits
+		copyOwner(tmp, info)
+		_ = tmp.Chmod(mode)
+	}
 
 	if _, err := io.Copy(tmp, body); err != nil {
 		tmp.Close()
@@ -156,9 +164,9 @@ func (fs *FileServer) replaceFile(savepath string, body io.Reader) error {
 	}
 
 	if fs.UploadOnly || fs.NoDelete {
-		return finalizeNoClobber(tmp.Name(), savepath)
+		return finalizeNoClobber(tmpPath, savepath)
 	}
-	return os.Rename(tmp.Name(), savepath)
+	return os.Rename(tmpPath, savepath)
 }
 
 // upload handles the POST request to upload files
