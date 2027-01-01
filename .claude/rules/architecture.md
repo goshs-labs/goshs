@@ -252,6 +252,13 @@ Makefile targets: `generate` (build assets, above), `check` (= `fmt-check` + `ve
 - Code must be `gofmt`-clean and pass `go vet`.
 
 ### Releases & packaging
+- **Release notes come from `CHANGELOG.md`.** Every user-visible change adds a line under
+  `## [Unreleased]` in the same change. `make new-version VERSION=vX.Y.Z` runs
+  `scripts/cut-changelog.sh` (turns Unreleased into `## [X.Y.Z] - <date>`; refuses an empty
+  section, a duplicate or a malformed version before touching anything), commits, tags and
+  pushes. `release.yml` passes `scripts/release-notes.sh <tag>` to goreleaser as
+  `--release-notes` and fails before publishing when the section is missing
+  (`docker-release.yml` and `snap.yml` run separately on the same tag and do not check).
 - Packaging lives in `packaging/` (COPR specs) and `snap/`.
 - **COPR builds have networking enabled and the debug build disabled.** The spec's
   `go mod download` step works at build time, so adding new Go dependencies is fine
