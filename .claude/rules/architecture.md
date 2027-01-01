@@ -73,7 +73,9 @@ was not called first, so direct callers keep working. Coverage: `httpserver`
 | Interactive terminal dashboard | `tui/` | `--tui`; see "TUI" below |
 
 Full flag/field list is the source of truth in `options/options.go` (`type Options struct`).
-Repeatable flags use `stringSliceFlag` (e.g. `--tpl-var`).
+Repeatable flags use `stringSliceFlag` (e.g. `--tpl-var`). goshs takes no positional
+arguments: `checkLeftoverArgs` refuses to start on any, because the flag package silently
+drops everything behind the first one (`-o -b user:pass` started without auth, #417).
 
 ### CHECKLIST: adding a new flag / protocol / server
 
@@ -144,6 +146,9 @@ maintenance), not packaging constraints.
   `main.min.js?static`, plus vendored libs (marked, purify, highlight, xterm + addons).
 - **Server→JS data passing:** done via `<meta>` tags injected into the template
   (e.g. TTL countdown), read by JS at load. There is no JSON config endpoint for this.
+- **Inline handlers** (`onclick="foo()"` in `index.html`) only work if `globals.js` assigns
+  `foo` to `window`; otherwise esbuild drops the function and the button is dead (#420).
+  Guarded by `TestIndexHandlersExposedInBundle`.
 - JS modules of note: `catcher.js` (shells + generator), `collab.js` (collaborator),
   `share.js`, `chat.js`, `files.js`, `preview.js`, `ws.js`, `state.js`,
   `modals.js`, `context-menu.js`, `theme.js`, `cli.js`, `globals.js`, `main.js` (entry).
@@ -315,7 +320,9 @@ matching update.
   walker) see canonical names already, so they use the normalized `blockListed`/
   `isACLFileName` directly. The **create side** goes through the same helpers:
   `containsACLName` (multipart upload, mkdir, `ProtocolACL.Allowed`) compares each
-  component via `isACLFileName`, and the HTTP `put()`/`deleteFile()` `.goshs` guards use
+  component via `isACLFileName`, `upload()` additionally runs the path-aware
+  `containsACLAlias` (an 8.3 `GOSHS~1` part replaced the ACL; GHSA-859g-8q3v-xc47, declined
+  as out of scope, fixed as a bug; `TestUpload_GoshsShortName_Blocked`), and the HTTP `put()`/`deleteFile()` `.goshs` guards use
   `isACLFilePath` — an exact-spelling compare there let an anonymous `PUT /.goshs.` (or a
   multipart `filename=.goshs.`) create/overwrite the real ACL on Windows,
   **GHSA-8v6q-gvgc-m3vq** (dup **GHSA-fqxq-xh82-pcgh**). Regression tests (symlink-reproduced

@@ -174,6 +174,20 @@ func isACLFilePath(absPath string) bool {
 	return isACLFileName(canonicalBaseName(absPath))
 }
 
+// containsACLAlias reports whether any component of rel, resolved below root, is
+// an 8.3 alias of an existing .goshs. containsACLName only sees the spelling, so
+// a multipart upload named GOSHS~1 replaced the real ACL file on Windows.
+func containsACLAlias(root, rel string) bool {
+	p := root
+	for _, c := range strings.Split(filepath.ToSlash(rel), "/") {
+		p = filepath.Join(p, c)
+		if isACLFilePath(p) {
+			return true
+		}
+	}
+	return false
+}
+
 // NewProtocolACL builds a ProtocolACL bound to webroot. Only the webroot is
 // needed: findEffectiveACL/findSpecialFile read it plus the .goshs files on disk
 // and touch no other FileServer state.

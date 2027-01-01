@@ -722,6 +722,8 @@ export function killCatcherSession(sessionID) {
 // broadcast (e.g. a listener started/stopped from the TUI) and on page load,
 // so listeners created outside this browser tab are reflected here too.
 export function onCatcherRefresh() {
+  // Without --catcher there is no panel and the API answers 404.
+  if (!document.getElementById("panel-catcher")) return;
   fetch("/?catcher-api=list")
     .then((r) => (r.ok ? r.json() : []))
     .then((list) => {

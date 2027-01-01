@@ -257,6 +257,10 @@ func Parse() (*Options, bool) {
 		return opts, true
 	}
 
+	if err := checkLeftoverArgs(flag.Args()); err != nil {
+		logger.Fatalf("%+v", err)
+	}
+
 	opts.WebhookEventsParsed = strings.Split(opts.WebhookEvents, ",")
 	for i, event := range opts.WebhookEventsParsed {
 		opts.WebhookEventsParsed[i] = strings.TrimSpace(strings.ToLower(event))
@@ -269,6 +273,18 @@ func Parse() (*Options, bool) {
 	opts.IP = resolveInterface(opts.IP)
 
 	return opts, false
+}
+
+// checkLeftoverArgs refuses positional arguments. goshs takes none, and the flag
+// package stops parsing at the first one, so every flag behind it is silently
+// dropped: "-o -b user:pass" logs to a file named "-b" and would start without
+// authentication (#417).
+func checkLeftoverArgs(args []string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	return fmt.Errorf("unexpected argument %q: it and everything after it would be ignored. "+
+		"Check that the option before it takes a value, and that options which need one have it (e.g. -o <logfile>)", args[0])
 }
 
 func usage() func() {
@@ -297,7 +313,7 @@ Web server options:
   -c,  --cli            Enable cli (only with auth and tls)       (default: false)
   --catcher, -rc        Enable reverse shell catcher              (default: false)
   -e,  --embedded       Show embedded files in UI                 (default: false)
-  -o,  --output         Write output to logfile                   (default: false)
+  -o,  --output         Write output to this logfile (needs a path)
   -t,  --tunnel         Public HTTPS URL via a Cloudflare quick   (default: false)
                         tunnel if cloudflared is installed (fast),
                         else localhost.run (slow)

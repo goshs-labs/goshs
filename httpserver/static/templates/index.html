@@ -640,7 +640,7 @@
                                             (not $.ReadOnly)}}
                                             <button
                                                 class="btn btn-sm btn-danger"
-                                                onclick="deleteFile('{{.RelPath}}/{{.Name}}',false)"
+                                                onclick="deleteRow(this)"
                                                 title="Delete"
                                             >
                                                 <svg
@@ -2311,6 +2311,7 @@
                     <circle cx="12" cy="12" r="3" /></svg
                 >Preview
             </div>
+            {{if .Auth}}
             <div class="ctx-item" id="ctx-share">
                 <svg
                     viewBox="0 0 24 24"
@@ -2325,6 +2326,7 @@
                     <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></svg
                 >Share link
             </div>
+            {{end}}
             <div class="ctx-sep"></div>
             <div class="ctx-item danger" id="ctx-delete">
                 <svg

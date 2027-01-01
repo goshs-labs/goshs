@@ -25,6 +25,7 @@ type UIData struct {
 	UploadOnly bool
 	NoChat     bool
 	NoDelete   bool
+	Auth       bool // global auth is set, sharing needs it
 	CLI        bool
 	Embedded   bool
 	Catcher    bool

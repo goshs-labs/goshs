@@ -9,7 +9,7 @@ import {
 } from "./collab.js";
 import {
   navigateTo, filterFiles, toggleRecursiveSearch, sortTable, clearSelection,
-  downloadSelected, downloadBulk, deleteFile, updateBulkBar,
+  downloadSelected, downloadBulk, deleteSelected, deleteRow, toggleAllChecks, updateBulkBar,
   startUpload, openUpload, openMkdir, handleFileSelect, createDir, removeUpload,
 } from "./files.js";
 import {
@@ -43,7 +43,7 @@ Object.assign(window, {
   openHTMLPreview, openLightbox, toggleHTTPDetail,
   previewFile,
   navigateTo, filterFiles, toggleRecursiveSearch, sortTable, clearSelection,
-  downloadSelected, downloadBulk, deleteFile,
+  downloadSelected, downloadBulk, deleteSelected, deleteRow, toggleAllChecks,
   updateBulkBar, startUpload, openUpload, openMkdir, handleFileSelect, createDir, removeUpload,
   sendChat, copyMessage, deleteMessage, downloadChat, setNick,
   reactMessage, toggleReactionPicker, cancelEdit,
