@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"archive/zip"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -88,32 +89,84 @@ func (fs *FileServer) put(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// disable G304 (CWE-22): Potential file inclusion via variable
-	// #nosec G304
-	osFile, err := os.OpenFile(savepath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		logger.Errorf("Error opening file: %+v", err)
-		fs.handleError(w, req, err, http.StatusInternalServerError)
-		return
-	}
-
-	if _, err := io.Copy(osFile, req.Body); err != nil {
-		osFile.Close()
-		os.Remove(savepath)
+	if err := fs.replaceFile(savepath, req.Body); err != nil {
 		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		switch {
+		case errors.As(err, &maxErr):
 			fs.handleError(w, req, fmt.Errorf("upload exceeds size limit (%d bytes)", fs.MaxUpload), http.StatusRequestEntityTooLarge)
-		} else {
+		case (fs.UploadOnly || fs.NoDelete) && errors.Is(err, os.ErrExist):
+			// created by someone else since the Stat above
+			fs.handleError(w, req, fmt.Errorf("%s", "Overwriting existing files is not allowed due to 'no delete' / 'upload only' option"), http.StatusForbidden)
+		default:
 			logger.Errorf("Error writing file %s to disk: %+v", savepath, err)
 			fs.handleError(w, req, err, http.StatusInternalServerError)
 		}
 		return
 	}
-	osFile.Close()
 
 	// Log request
 	_ = fs.emitCollabEvent(req, http.StatusOK)
 	logger.LogRequest(req, http.StatusOK, fs.Verbose, fs.Webhook, nil)
+}
+
+// replaceFile writes body to a temp file and renames it to savepath when done,
+// so an existing file survives a failed upload.
+func (fs *FileServer) replaceFile(savepath string, body io.Reader) error {
+	// Follow symlinks, the rename would replace the link otherwise.
+	if resolved, err := filepath.EvalSymlinks(savepath); err == nil {
+		savepath = resolved
+	}
+
+	mode := os.FileMode(0644)
+	info, statErr := os.Stat(savepath)
+	if statErr == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", savepath)
+		}
+		// Rename ignores the permissions of the target, so check that we
+		// could write to it.
+		// disable G304 (CWE-22): Potential file inclusion via variable
+		// #nosec G304
+		existing, err := os.OpenFile(savepath, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		if err := existing.Close(); err != nil {
+			return err
+		}
+		mode = info.Mode().Perm()
+	}
+
+	// Not os.CreateTemp, new files should get their mode from the umask.
+	tmpPath := filepath.Join(filepath.Dir(savepath), ".goshs-put-"+rand.Text()+".tmp")
+	// #nosec G304
+	tmp, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmpPath)
+	if statErr == nil {
+		// chown first, it may clear mode bits
+		copyOwner(tmp, info)
+		_ = tmp.Chmod(mode)
+	}
+
+	if _, err := io.Copy(tmp, body); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+
+	if fs.UploadOnly || fs.NoDelete {
+		return finalizeNoClobber(tmpPath, savepath)
+	}
+	return os.Rename(tmpPath, savepath)
 }
 
 // upload handles the POST request to upload files
