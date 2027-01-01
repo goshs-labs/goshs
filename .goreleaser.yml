@@ -144,6 +144,9 @@ signs:
 snapshot:
   version_template: "{{ .Tag }}-next"
 
+# The release workflow passes the notes with --release-notes (from CHANGELOG.md),
+# which replaces this generated list. Do not set `disable: true`: goreleaser
+# would then ignore --release-notes as well.
 changelog:
   sort: asc
   filters:

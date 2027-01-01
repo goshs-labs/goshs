@@ -45,6 +45,7 @@ ifndef VERSION
 	$(error Usage: make new-version VERSION=vX.Y.Z)
 endif
 	@echo "Updating version to $(VERSION)..."
+	@./scripts/cut-changelog.sh $(VERSION)
 	@$(SED_INPLACE) 's/var GoshsVersion = "v[^"]*"/var GoshsVersion = "$(VERSION)"/' goshsversion/version.go
 	@SPECVER=$$(echo "$(VERSION)" | sed 's/^v//'); \
 	DATE=$$(date '+%a %b %d %Y'); \
@@ -56,7 +57,7 @@ endif
 			print "- Add new version " ver; \
 		}' packaging/rpm/goshs.spec > packaging/rpm/goshs.spec.tmp && \
 		mv packaging/rpm/goshs.spec.tmp packaging/rpm/goshs.spec
-	@git add goshsversion/version.go packaging/rpm/goshs.spec
+	@git add CHANGELOG.md goshsversion/version.go packaging/rpm/goshs.spec
 	@git commit -m "New version $(VERSION)"
 	@git push
 	@git tag -a $(VERSION) -m "Release $(VERSION)"
