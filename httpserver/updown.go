@@ -194,6 +194,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 	reader, err := req.MultipartReader()
 	if err != nil {
 		logger.Errorf("reading multipart request: %+v", err)
+		fs.handleError(w, req, err, http.StatusBadRequest)
 		return
 	}
 
@@ -201,6 +202,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 	// which may carry its own .goshs auth. Cache the per-directory verdict so a
 	// large folder does not pay a bcrypt compare per file.
 	nestedACLOK := map[string]bool{}
+	total, saved := 0, 0
 
 	for {
 		part, err := reader.NextPart()
@@ -213,12 +215,14 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 				fs.handleError(w, req, fmt.Errorf("upload exceeds size limit (%d bytes)", fs.MaxUpload), http.StatusRequestEntityTooLarge)
 			} else {
 				logger.Errorf("reading multipart part: %+v", err)
+				fs.handleError(w, req, err, http.StatusBadRequest)
 			}
 			return
 		}
 		if part.FileName() == "" {
 			continue // skip form fields
 		}
+		total++
 
 		// Determine the (possibly nested) upload path. part.FileName() applies
 		// filepath.Base, which discards the directory prefix a folder upload
@@ -307,6 +311,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 		// the sanitizePath check above.
 		if err := os.MkdirAll(filepath.Dir(finalPath), 0755); err != nil {
 			logger.Errorf("creating upload subdirectory: %+v", err)
+			fs.handleError(w, req, err, http.StatusInternalServerError)
 			return
 		}
 
@@ -317,6 +322,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 		dst, err := os.CreateTemp(filepath.Dir(finalPath), "."+filepath.Base(finalPath)+".*.tmp")
 		if err != nil {
 			logger.Errorf("creating temp file: %+v", err)
+			fs.handleError(w, req, err, http.StatusInternalServerError)
 			return
 		}
 		tempPath := dst.Name()
@@ -334,6 +340,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 					dst.Close()
 					os.Remove(tempPath)
 					logger.Errorf("writing file to disk: %+v", writeErr)
+					fs.handleError(w, req, writeErr, http.StatusInternalServerError)
 					return
 				}
 				totalWritten += int64(written)
@@ -349,6 +356,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 					fs.handleError(w, req, fmt.Errorf("upload exceeds size limit (%d bytes)", fs.MaxUpload), http.StatusRequestEntityTooLarge)
 				} else {
 					logger.Errorf("reading uploaded data: %+v", readErr)
+					fs.handleError(w, req, readErr, http.StatusBadRequest)
 				}
 				return
 			}
@@ -359,11 +367,13 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 			dst.Close()
 			os.Remove(tempPath)
 			logger.Errorf("syncing file: %+v", err)
+			fs.handleError(w, req, err, http.StatusInternalServerError)
 			return
 		}
 		if err := dst.Close(); err != nil {
 			os.Remove(tempPath)
 			logger.Errorf("closing file: %+v", err)
+			fs.handleError(w, req, err, http.StatusInternalServerError)
 			return
 		}
 
@@ -371,18 +381,29 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 		// not be clobbered even if it appeared after the Stat check above
 		// (concurrent upload), so finalize without replacing.
 		if fs.UploadOnly || fs.NoDelete {
-			if err := finalizeNoClobber(tempPath, finalPath); err != nil {
+			if err := finalizeNoClobber(tempPath, finalPath); errors.Is(err, os.ErrExist) {
 				logger.Warnf("not storing upload %q: %+v", finalPath, err)
 				continue
+			} else if err != nil {
+				logger.Errorf("storing upload: %+v", err)
+				fs.handleError(w, req, err, http.StatusInternalServerError)
+				return
 			}
 		} else if err := os.Rename(tempPath, finalPath); err != nil {
 			os.Remove(tempPath)
 			logger.Errorf("renaming file: %+v", err)
+			fs.handleError(w, req, err, http.StatusInternalServerError)
 			return
 		}
 
 		// Webhook
 		logger.HandleWebhookSend(fmt.Sprintf("[WEB] File uploaded: %s", fs.displayPath(finalPath)), "upload", fs.Webhook)
+		saved++
+	}
+
+	if saved < total {
+		fs.handleError(w, req, fmt.Errorf("%d of %d files were refused and not saved", total-saved, total), http.StatusForbidden)
+		return
 	}
 
 	// Log request
