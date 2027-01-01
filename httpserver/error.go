@@ -3,6 +3,7 @@ package httpserver
 import (
 	"html/template"
 	"net/http"
+	"path/filepath"
 
 	"goshs.de/goshs/v2/logger"
 	"goshs.de/goshs/v2/utils"
@@ -40,6 +41,8 @@ func (fs *FileServer) handleError(w http.ResponseWriter, req *http.Request, err 
 	// Construct error for template filling
 	if fs.Silent {
 		e.ErrorMessage = "No detailed error message due to silent mode"
+	} else if fs.HideWebroot && utils.MentionsPath(err.Error()) {
+		e.ErrorMessage = http.StatusText(status)
 	} else {
 		e.ErrorMessage = err.Error()
 	}
@@ -55,6 +58,22 @@ func (fs *FileServer) handleError(w http.ResponseWriter, req *http.Request, err 
 	if err := t.Execute(w, e); err != nil {
 		logger.Errorf("executing the template: %+v", err)
 	}
+}
+
+// displayPath returns abs for display outside the host (web UI, webhooks). With
+// --hide-webroot only the part below the webroot or upload folder is shown.
+func (fs *FileServer) displayPath(abs string) string {
+	if !fs.HideWebroot {
+		return abs
+	}
+	for _, root := range []string{fs.Webroot, fs.UploadFolder} {
+		if root != "" && utils.WithinRoot(root, abs) {
+			if rel, err := filepath.Rel(root, abs); err == nil {
+				return "/" + filepath.ToSlash(rel)
+			}
+		}
+	}
+	return "/" + filepath.Base(abs)
 }
 
 func (fs *FileServer) logStart(what string) {

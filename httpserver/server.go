@@ -127,6 +127,7 @@ func NewHttpServer(opts *options.Options, hub *ws.Hub, ch *chat.Chat, wl *Whitel
 		PersistChatImages: opts.PersistChatImages,
 		NoDelete:          opts.NoDelete,
 		Silent:            opts.Silent,
+		HideWebroot:       opts.HideWebroot,
 		Invisible:         opts.Invisible,
 		Embedded:          opts.Embedded,
 		Verbose:           opts.Verbose,

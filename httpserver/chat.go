@@ -122,7 +122,7 @@ func (fs *FileServer) chatUpload(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 
-		logger.HandleWebhookSend(fmt.Sprintf("[WEB] Chat file uploaded: %s", finalPath), "upload", fs.Webhook)
+		logger.HandleWebhookSend(fmt.Sprintf("[WEB] Chat file uploaded: %s", fs.displayPath(finalPath)), "upload", fs.Webhook)
 
 		// The link the browser embeds into the chat message. The path segment is
 		// escaped so spaces/unicode in the stored name still resolve.

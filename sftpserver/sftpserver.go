@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/gliderlabs/ssh"
 	"github.com/pkg/sftp"
@@ -29,6 +30,7 @@ type SFTPServer struct {
 	ReadOnly    bool
 	UploadOnly  bool
 	NoDelete    bool
+	HideWebroot bool
 	HostKeyFile string
 	Webhook     webhook.Webhook
 	Whitelist   *httpserver.Whitelist
@@ -48,6 +50,7 @@ func NewSFTPServer(opts *options.Options, wl *httpserver.Whitelist, webhook webh
 		ReadOnly:    opts.ReadOnly,
 		UploadOnly:  opts.UploadOnly,
 		NoDelete:    opts.NoDelete,
+		HideWebroot: opts.HideWebroot,
 		HostKeyFile: opts.FTPHostKeyFile,
 		Webhook:     webhook,
 		Whitelist:   wl,
@@ -155,21 +158,21 @@ func (s *SFTPServer) Start() error {
 						ClientIP:   sess.RemoteAddr().String(),
 						SFTPServer: s,
 					}
-					server = sftp.NewRequestServer(sess, roHandler.GetHandler(), sftp.WithStartDirectory(s.Root))
+					server = s.requestServer(sess, roHandler.GetHandler())
 				} else if s.UploadOnly {
 					uoHandler := &UploadOnlyHandler{
 						Root:       s.Root,
 						ClientIP:   sess.RemoteAddr().String(),
 						SFTPServer: s,
 					}
-					server = sftp.NewRequestServer(sess, uoHandler.GetHandler(), sftp.WithStartDirectory(s.Root))
+					server = s.requestServer(sess, uoHandler.GetHandler())
 				} else {
 					dh := &DefaultHandler{
 						Root:       s.Root,
 						ClientIP:   sess.RemoteAddr().String(),
 						SFTPServer: s,
 					}
-					server = sftp.NewRequestServer(sess, dh.GetHandler(), sftp.WithStartDirectory(s.Root))
+					server = s.requestServer(sess, dh.GetHandler())
 				}
 
 				if err := server.Serve(); err == io.EOF {
@@ -194,8 +197,22 @@ func (s *SFTPServer) Start() error {
 	return sshServer.Serve(s.ln)
 }
 
+// requestServer serves h to one session. Clients see the real webroot as their
+// start directory unless it is to be hidden.
+func (s *SFTPServer) requestServer(rw io.ReadWriteCloser, h sftp.Handlers) *sftp.RequestServer {
+	if s.HideWebroot {
+		return sftp.NewRequestServer(rw, hidePathHandlers(s.Root, h))
+	}
+	return sftp.NewRequestServer(rw, h, sftp.WithStartDirectory(s.Root))
+}
+
 func (s *SFTPServer) HandleWebhookSend(event string, r *sftp.Request, ip string, blocked bool) {
 	var message string
+	if s.HideWebroot {
+		r = r.WithContext(r.Context())
+		r.Filepath = s.hideRoot(r.Filepath)
+		r.Target = s.hideRoot(r.Target)
+	}
 	if blocked {
 		switch r.Method {
 		case "Rename":
@@ -213,4 +230,13 @@ func (s *SFTPServer) HandleWebhookSend(event string, r *sftp.Request, ip string,
 	}
 
 	logger.HandleWebhookSend(message, "ftp", s.Webhook)
+}
+
+// hideRoot strips the webroot from a path of a hidePathHandler request. On
+// Windows that path has been through rewritePathWindows.
+func (s *SFTPServer) hideRoot(p string) string {
+	if s.Root == "/" {
+		return p
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(p, s.Root), rewritePathWindows(s.Root))
 }

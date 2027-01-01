@@ -544,6 +544,17 @@ matching update.
   `earlyBreakParameters`: share token → 403, `--invisible` → dropped connection,
   `--silent` → 404, `--upload-only` → 403. The web UI renders every result field via
   `esc()`. Tests: `httpserver/search_test.go` (each guard mutation-checked).
+- **`-hw`/`--hide-webroot` (#418) means no client-facing output carries a host path.**
+  HTTP: page title/header/CLI prompt show `webroot`, `?goshs-info` masks every path field,
+  `?json` drops symlink targets, webhooks go through `FileServer.displayPath`, and
+  `handleError` replaces any message that `utils.MentionsPath` flags with the plain status
+  text (so a blocked file still reads like a missing one). FTP and SFTP send `err.Error()`
+  to the client, so `hidePathFs` / `hidePathHandler` (`{ftpserver,sftpserver}/hidepath.go`)
+  wrap the whole driver and pass every error through `utils.HidePaths`; SFTP also starts in
+  `/` instead of the real webroot. SMB's share root reports `\` as its name
+  (`handleName`). TFTP replies are constant strings. Logs, the TUI and `-c` command output
+  still show paths. A new route, info field or protocol must honour the flag. Tests:
+  `httpserver/hide_webroot_test.go`, `{ftpserver,sftpserver,smbserver,utils}/hidepath_test.go`.
 - **Chat routes honour the webroot's `.goshs` ACL.** `?chatUpload` goes through
   `prepareWrite(<webroot>/.goshs-chat)` (the resolver skips the not-yet-existing dir, so the
   webroot ACL governs) and `?chatDown` through `webrootACLSatisfied` — chat upload used to

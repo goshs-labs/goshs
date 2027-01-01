@@ -716,9 +716,13 @@ func (fileS *FileServer) constructDefault(w http.ResponseWriter, relpath string,
 	}
 
 	qrcodeRoot := GenerateQRCode(fmt.Sprintf("%s://%s:%d", proto, ip, port))
+	shownRoot := fileS.Webroot
+	if fileS.HideWebroot {
+		shownRoot = "webroot"
+	}
 	uiData := UIData{
 		GoshsVersion:      fileS.Version,
-		AbsPath:           fileS.Webroot,
+		AbsPath:           shownRoot,
 		QRCode:            qrcodeRoot,
 		BreadcrumbParts:   breadcrumbParts,
 		Subdirectory:      subdirectory,
@@ -810,6 +814,9 @@ func (fileS *FileServer) constructItems(fis []fs.FileInfo, relpath string, acl c
 			item.SymlinkTarget, err = os.Readlink(filepath.Join(fileS.Webroot, relpath, fi.Name()))
 			if err != nil {
 				logger.Errorf("resolving symlink: %+v", err)
+			}
+			if fileS.HideWebroot {
+				item.SymlinkTarget = ""
 			}
 		}
 		// Add to items slice
@@ -976,7 +983,7 @@ func (fs *FileServer) sendFile(w http.ResponseWriter, req *http.Request, file *o
 	if isDownload {
 		event, verb = "download", "downloaded"
 	}
-	logger.HandleWebhookSend(fmt.Sprintf("[WEB] File %s: %s", verb, filepath.Join(fs.Webroot, req.URL.Path)), event, fs.Webhook)
+	logger.HandleWebhookSend(fmt.Sprintf("[WEB] File %s: %s", verb, fs.displayPath(filepath.Join(fs.Webroot, req.URL.Path))), event, fs.Webhook)
 }
 
 // socket will handle the socket connection
@@ -1041,7 +1048,7 @@ func (fs *FileServer) deleteFile(w http.ResponseWriter, req *http.Request) {
 	}
 
 	// Send webhook message
-	logger.HandleWebhookSend(fmt.Sprintf("[WEB] File deleted: %s", deletePath), "delete", fs.Webhook)
+	logger.HandleWebhookSend(fmt.Sprintf("[WEB] File deleted: %s", fs.displayPath(deletePath)), "delete", fs.Webhook)
 
 	body := fs.emitCollabEvent(req, http.StatusResetContent)
 	logger.LogRequest(req, http.StatusResetContent, fs.Verbose, fs.Webhook, body)

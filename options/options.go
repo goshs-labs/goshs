@@ -44,6 +44,7 @@ type Options struct {
 	NoDelete            bool              // false
 	Verbose             bool              // false
 	Silent              bool              // false
+	HideWebroot         bool              // false
 	DropUser            string            // ""
 	LEEmail             string            // ""
 	LEDomains           string            // ""
@@ -154,6 +155,8 @@ func Parse() (*Options, bool) {
 	flag.BoolVar(&opts.Verbose, "verbose", false, "verbose")
 	flag.BoolVar(&opts.Silent, "si", false, "silent")
 	flag.BoolVar(&opts.Silent, "silent", false, "silent")
+	flag.BoolVar(&opts.HideWebroot, "hw", false, "hide webroot")
+	flag.BoolVar(&opts.HideWebroot, "hide-webroot", false, "hide webroot")
 	flag.StringVar(&opts.DropUser, "u", "", "user")
 	flag.StringVar(&opts.DropUser, "user", "", "user")
 	flag.BoolVar(&opts.CLI, "c", false, "cli")
@@ -309,6 +312,7 @@ Web server options:
   -pci,--persist-chat-images  Write pasted chat images to disk   (default: false)
   -nd, --no-delete      Disable the delete option                 (default: false)
   -si, --silent         Running without dir listing               (default: false)
+  -hw, --hide-webroot   Never show host paths to clients          (default: false)
   -I,  --invisible      Invisible mode                            (default: false)
   -c,  --cli            Enable cli (only with auth and tls)       (default: false)
   --catcher, -rc        Enable reverse shell catcher              (default: false)

@@ -84,6 +84,7 @@ type FileServer struct {
 	PersistChatImages bool
 	NoDelete          bool
 	Silent            bool
+	HideWebroot       bool
 	Invisible         bool
 	Embedded          bool
 	Verbose           bool

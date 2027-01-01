@@ -382,7 +382,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 		}
 
 		// Webhook
-		logger.HandleWebhookSend(fmt.Sprintf("[WEB] File uploaded: %s", finalPath), "upload", fs.Webhook)
+		logger.HandleWebhookSend(fmt.Sprintf("[WEB] File uploaded: %s", fs.displayPath(finalPath)), "upload", fs.Webhook)
 	}
 
 	// Log request
