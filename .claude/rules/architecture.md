@@ -260,6 +260,8 @@ Makefile targets: `generate` (build assets, above), `check` (= `fmt-check` + `ve
   `--release-notes` and fails before publishing when the section is missing
   (`docker-release.yml` and `snap.yml` run separately on the same tag and do not check).
 - Packaging lives in `packaging/` (COPR specs) and `snap/`.
+- **The COPR token expires every 180 days** (secrets `COPR_LOGIN` + `COPR_TOKEN`, both change).
+  The `copr` job in `release.yml` then fails the run; renew the token and rerun only that job.
 - **COPR builds have networking enabled and the debug build disabled.** The spec's
   `go mod download` step works at build time, so adding new Go dependencies is fine
   and no vendoring is needed. (This resolved earlier failures — empty

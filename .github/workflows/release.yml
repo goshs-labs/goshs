@@ -57,14 +57,17 @@ jobs:
     needs: goreleaser
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
-    continue-on-error: true
     steps:
+      # Runs after everything else is published, so a failure blocks nothing but
+      # turns the run red. Usual cause: the COPR token expired (180 days). Renew
+      # it at https://copr.fedorainfracloud.org/api/, update both secrets, then
+      # rerun the failed job.
       - name: Trigger COPR build
         env:
           COPR_LOGIN: ${{ secrets.COPR_LOGIN }}
           COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
         run: |
-          curl -sf --retry 5 --retry-delay 10 --retry-all-errors \
+          curl -sS --fail-with-body --retry 5 --retry-delay 10 --retry-all-errors \
             -X POST \
             --user "${COPR_LOGIN}:${COPR_TOKEN}" \
             -F "ownername=goshs-labs" \
