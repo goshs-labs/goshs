@@ -108,7 +108,7 @@ func TestNestedUploadACL_WithCredentialsAllowed(t *testing.T) {
 }
 
 // Mixed request without credentials: the unprotected part lands, the
-// protected one is skipped.
+// protected one is skipped and reported.
 func TestNestedUploadACL_MixedWithoutCredentials(t *testing.T) {
 	root := aclTree(t)
 	fs, _ := newTestFileServer(t, root)
@@ -119,7 +119,7 @@ func TestNestedUploadACL_MixedWithoutCredentials(t *testing.T) {
 		"public/sub/ok.txt": "ok",
 	}))
 
-	require.Equal(t, http.StatusSeeOther, w.Code)
+	require.Equal(t, http.StatusForbidden, w.Code)
 	require.FileExists(t, filepath.Join(root, "public", "sub", "ok.txt"))
 	_, err := os.Stat(filepath.Join(root, "protected", "pwn.txt"))
 	require.True(t, os.IsNotExist(err))
