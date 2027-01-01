@@ -1,3 +1,3 @@
 package goshsversion
 
-var GoshsVersion = "v2.1.9"
+var GoshsVersion = "v2.2.0"

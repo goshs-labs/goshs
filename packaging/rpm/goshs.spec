@@ -1,5 +1,5 @@
 Name:           goshs
-Version:        2.1.9
+Version:        2.2.0
 Release:        1%{?dist}
 Summary:        Beyond Python's http.server — single-binary file server for pentesters
 
@@ -46,6 +46,8 @@ install -Dm 0755 %{name} %{buildroot}%{_bindir}/%{name}
 %{_bindir}/%{name}
 
 %changelog
+* Fri Jan 01 2027 Patrick Hener <patrickhener@gmx.de> - 2.2.0-1
+- Add new version v2.2.0
 * Mon Dec 07 2026 Patrick Hener <patrickhener@gmx.de> - 2.1.9-1
 - Add new version v2.1.9
 * Mon Nov 23 2026 Patrick Hener <patrickhener@gmx.de> - 2.1.8-1

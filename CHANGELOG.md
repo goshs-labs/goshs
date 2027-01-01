@@ -10,6 +10,8 @@ workflow publishes it as the notes on GitHub. Notes for v2.1.9 and older are on
 
 ## [Unreleased]
 
+## [2.2.0] - 2027-01-01
+
 ### Upgrade notes
 
 - goshs refuses to start when arguments are left over, for example in `-o -b user:pass`, where `-o` takes `-b` as its file name. It used to ignore the rest and start without a password. Scripts that pass stray arguments need fixing (#417).
