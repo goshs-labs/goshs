@@ -66,6 +66,18 @@ func (fs *FileServer) handleInfo(w http.ResponseWriter) {
 			"ftp-host-key-file": fs.Options.FTPHostKeyFile,
 		}
 
+		// The webroot, and every other host path that may share its parents.
+		if fs.HideWebroot {
+			for _, k := range []string{
+				"webroot", "upload-folder", "my-key", "my-cert", "my-p12", "ca-cert",
+				"ldap-wordlist", "ftp-key-file", "ftp-host-key-file",
+			} {
+				if info[k] != "" {
+					info[k] = "hidden"
+				}
+			}
+		}
+
 		err := json.NewEncoder(w).Encode(info)
 		if err != nil {
 			logger.Error(err)

@@ -259,7 +259,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 			logger.Warnf("blocked upload with invalid path %q", rawName)
 			continue
 		}
-		if containsACLName(rel) {
+		if containsACLName(rel) || containsACLAlias(targetDir, rel) {
 			logger.Warnf("blocked attempt to upload path containing .goshs: %q", rawName)
 			continue
 		}
@@ -382,7 +382,7 @@ func (fs *FileServer) upload(w http.ResponseWriter, req *http.Request) {
 		}
 
 		// Webhook
-		logger.HandleWebhookSend(fmt.Sprintf("[WEB] File uploaded: %s", finalPath), "upload", fs.Webhook)
+		logger.HandleWebhookSend(fmt.Sprintf("[WEB] File uploaded: %s", fs.displayPath(finalPath)), "upload", fs.Webhook)
 	}
 
 	// Log request

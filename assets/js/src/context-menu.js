@@ -41,10 +41,14 @@ export function initContextMenu() {
       a.click();
       closeCtx();
     };
-    document.getElementById("ctx-share").onclick = () => {
-      shareFile(url);
-      closeCtx();
-    };
+    // Not rendered without auth, sharing is refused then.
+    const share = document.getElementById("ctx-share");
+    if (share) {
+      share.onclick = () => {
+        shareFile(url);
+        closeCtx();
+      };
+    }
     document.getElementById("ctx-delete").onclick = () => {
       deleteFile(url);
       closeCtx();

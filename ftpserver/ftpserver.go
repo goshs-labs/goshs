@@ -31,37 +31,39 @@ type FTPServer struct {
 	// GlobalAuth is set when the operator protected goshs with -b or -ca. With
 	// -ca alone there are no FTP credentials, but FTP must still not accept any
 	// login (GHSA-826r-wj9m-pgcv); every login is then refused.
-	GlobalAuth bool
-	ReadOnly   bool
-	UploadOnly bool
-	NoDelete   bool
-	Webhook    webhook.Webhook
-	Whitelist  *httpserver.Whitelist
-	SSL        bool
-	SelfSigned bool
-	MyCert     string
-	MyKey      string
+	GlobalAuth  bool
+	ReadOnly    bool
+	UploadOnly  bool
+	NoDelete    bool
+	HideWebroot bool
+	Webhook     webhook.Webhook
+	Whitelist   *httpserver.Whitelist
+	SSL         bool
+	SelfSigned  bool
+	MyCert      string
+	MyKey       string
 
 	srv *ftplib.FtpServer // bound by Bind, served by Start
 }
 
 func NewFTPServer(opts *options.Options, wl *httpserver.Whitelist, wh webhook.Webhook) *FTPServer {
 	return &FTPServer{
-		IP:         opts.IP,
-		Port:       opts.FTPPort,
-		Root:       opts.Webroot,
-		Username:   opts.Username,
-		Password:   opts.Password,
-		GlobalAuth: opts.BasicAuth != "" || opts.CertAuth != "",
-		ReadOnly:   opts.ReadOnly,
-		UploadOnly: opts.UploadOnly,
-		NoDelete:   opts.NoDelete,
-		Webhook:    wh,
-		Whitelist:  wl,
-		SSL:        opts.SSL,
-		SelfSigned: opts.SelfSigned,
-		MyCert:     opts.MyCert,
-		MyKey:      opts.MyKey,
+		IP:          opts.IP,
+		Port:        opts.FTPPort,
+		Root:        opts.Webroot,
+		Username:    opts.Username,
+		Password:    opts.Password,
+		GlobalAuth:  opts.BasicAuth != "" || opts.CertAuth != "",
+		ReadOnly:    opts.ReadOnly,
+		UploadOnly:  opts.UploadOnly,
+		NoDelete:    opts.NoDelete,
+		HideWebroot: opts.HideWebroot,
+		Webhook:     wh,
+		Whitelist:   wl,
+		SSL:         opts.SSL,
+		SelfSigned:  opts.SelfSigned,
+		MyCert:      opts.MyCert,
+		MyKey:       opts.MyKey,
 	}
 }
 
@@ -184,7 +186,11 @@ func (s *FTPServer) clientFs() afero.Fs {
 // the outermost layer so its ReadDir (ftpserverlib's file-list extension) is
 // the one used for LIST/NLST/MLSD.
 func (s *FTPServer) withACL(fs afero.Fs) afero.Fs {
-	return &aclFs{Fs: fs, root: s.Root, acl: httpserver.NewProtocolACL(s.Root)}
+	acl := &aclFs{Fs: fs, root: s.Root, acl: httpserver.NewProtocolACL(s.Root)}
+	if s.HideWebroot {
+		return &hidePathFs{fs: acl}
+	}
+	return acl
 }
 
 // GetTLSConfig returns a TLS config for FTPS (explicit TLS / AUTH TLS) when
@@ -193,6 +199,15 @@ func (s *FTPServer) withACL(fs afero.Fs) afero.Fs {
 // preventing the nil-pointer dereference that would occur if we returned
 // (nil, nil) and the library called tls.Server(conn, nil).
 func (d *mainDriver) GetTLSConfig() (*tls.Config, error) {
+	cfg, err := d.tlsConfig()
+	if err != nil && d.srv.HideWebroot {
+		logger.Errorf("[FTP] TLS config: %v", err)
+		err = utils.HidePaths(err)
+	}
+	return cfg, err
+}
+
+func (d *mainDriver) tlsConfig() (*tls.Config, error) {
 	if !d.srv.SSL {
 		return nil, fmt.Errorf("TLS not configured")
 	}

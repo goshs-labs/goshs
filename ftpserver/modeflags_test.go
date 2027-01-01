@@ -137,15 +137,15 @@ func (c *ftpTestClient) stor(name string, data []byte, rest int) int {
 
 func startTestFTP(t *testing.T, root string, noDelete, uploadOnly bool) *ftpTestClient {
 	t.Helper()
-	srv := &FTPServer{
-		IP:         "127.0.0.1",
-		Port:       0,
-		Root:       root,
-		NoDelete:   noDelete,
-		UploadOnly: uploadOnly,
-		Webhook:    *webhook.Register(false, "", "discord", []string{}),
-		Whitelist:  &httpserver.Whitelist{},
-	}
+	return dialTestFTP(t, &FTPServer{Root: root, NoDelete: noDelete, UploadOnly: uploadOnly})
+}
+
+// dialTestFTP starts srv on a free port and returns a logged-in client.
+func dialTestFTP(t *testing.T, srv *FTPServer) *ftpTestClient {
+	t.Helper()
+	srv.IP = "127.0.0.1"
+	srv.Webhook = *webhook.Register(false, "", "discord", []string{})
+	srv.Whitelist = &httpserver.Whitelist{}
 	require.NoError(t, srv.Bind())
 	go func() { _ = srv.Start() }()
 	t.Cleanup(func() { _ = srv.srv.Stop() })

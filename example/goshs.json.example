@@ -28,6 +28,7 @@
   "no_delete": false,
   "verbose": false,
   "silent": false,
+  "hide_webroot": false,
   "invisible": false,
   "running_user": "",
   "cli": false,

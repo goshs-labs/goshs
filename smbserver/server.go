@@ -35,13 +35,14 @@ type SMBServer struct {
 	// GlobalAuth is set when the operator protected goshs with -b or -ca. With
 	// -ca alone there are no SMB credentials, but the share must still not fall
 	// back to open mode (GHSA-826r-wj9m-pgcv); every login is then refused.
-	GlobalAuth bool
-	ReadOnly   bool
-	UploadOnly bool
-	NoDelete   bool
-	Wordlist   string // optional wordlist path for quick hash cracking
-	Hub        *ws.Hub
-	WebHook    *webhook.Webhook
+	GlobalAuth  bool
+	ReadOnly    bool
+	UploadOnly  bool
+	NoDelete    bool
+	HideWebroot bool
+	Wordlist    string // optional wordlist path for quick hash cracking
+	Hub         *ws.Hub
+	WebHook     *webhook.Webhook
 	// Whitelist is the global -ipw list. SMB serves the webroot, so it must
 	// refuse non-whitelisted peers like HTTP/FTP/SFTP/TFTP do
 	// (GHSA-56r8-c6f2-jxhp). nil means no whitelist.
@@ -82,23 +83,24 @@ func (s *SMBServer) authRequired() bool {
 
 func NewSMBServer(opts *options.Options, wl *httpserver.Whitelist, hub *ws.Hub, webHook *webhook.Webhook) *SMBServer {
 	return &SMBServer{
-		IP:         opts.IP,
-		Port:       opts.SMBPort,
-		Root:       opts.Webroot,
-		ShareName:  opts.SMBShare,
-		ServerName: strings.ToUpper(opts.SMBShare),
-		Username:   opts.Username,
-		Password:   opts.Password,
-		Domain:     strings.ToUpper(opts.SMBDomain),
-		GlobalAuth: opts.BasicAuth != "" || opts.CertAuth != "",
-		ReadOnly:   opts.ReadOnly,
-		UploadOnly: opts.UploadOnly,
-		NoDelete:   opts.NoDelete,
-		Wordlist:   opts.SMBWordlist,
-		Hub:        hub,
-		WebHook:    webHook,
-		Whitelist:  wl,
-		acl:        httpserver.NewProtocolACL(opts.Webroot),
+		IP:          opts.IP,
+		Port:        opts.SMBPort,
+		Root:        opts.Webroot,
+		ShareName:   opts.SMBShare,
+		ServerName:  strings.ToUpper(opts.SMBShare),
+		Username:    opts.Username,
+		Password:    opts.Password,
+		Domain:      strings.ToUpper(opts.SMBDomain),
+		GlobalAuth:  opts.BasicAuth != "" || opts.CertAuth != "",
+		ReadOnly:    opts.ReadOnly,
+		UploadOnly:  opts.UploadOnly,
+		NoDelete:    opts.NoDelete,
+		HideWebroot: opts.HideWebroot,
+		Wordlist:    opts.SMBWordlist,
+		Hub:         hub,
+		WebHook:     webHook,
+		Whitelist:   wl,
+		acl:         httpserver.NewProtocolACL(opts.Webroot),
 	}
 }
 
@@ -2043,11 +2045,11 @@ func (s *SMBServer) handleQueryInfo(cs *connState, h *smb2Hdr, buf []byte) []byt
 		case FileModeInformation:
 			info = make([]byte, 4) // Mode = 0
 		case FileAllInformation:
-			info = buildFileAllInfo(fi, handle)
+			info = buildFileAllInfo(fi, handle, s.handleName(handle))
 		case FileNetworkOpenInformation:
 			info = buildFileNetworkOpenInfo(fi)
 		case FileNameInformation:
-			nameUTF16 := toUTF16LE(filepath.Base(handle.Path))
+			nameUTF16 := toUTF16LE(s.handleName(handle))
 			info = make([]byte, 4+len(nameUTF16))
 			putle32(info, 0, uint32(len(nameUTF16)))
 			copy(info[4:], nameUTF16)
@@ -2143,7 +2145,16 @@ func buildFileStandardInfo(fi os.FileInfo) []byte {
 	return info
 }
 
-func buildFileAllInfo(fi os.FileInfo, handle *smbHandle) []byte {
+// handleName is the file name reported for handle. The share root's own name is
+// the webroot folder's name, which --hide-webroot withholds.
+func (s *SMBServer) handleName(handle *smbHandle) string {
+	if s.HideWebroot && filepath.Clean(handle.Path) == filepath.Clean(s.Root) {
+		return `\`
+	}
+	return filepath.Base(handle.Path)
+}
+
+func buildFileAllInfo(fi os.FileInfo, handle *smbHandle, fileName string) []byte {
 	basic := buildFileBasicInfo(fi)  // 40
 	std := buildFileStandardInfo(fi) // 24
 	internal := make([]byte, 8)      // FileInternalInformation: 8
@@ -2154,7 +2165,7 @@ func buildFileAllInfo(fi os.FileInfo, handle *smbHandle) []byte {
 	pos := make([]byte, 8)   // FilePositionInformation: 8
 	mode := make([]byte, 4)  // FileModeInformation: 4
 	align := make([]byte, 4) // FileAlignmentInformation: 4
-	nameUTF16 := toUTF16LE(filepath.Base(handle.Path))
+	nameUTF16 := toUTF16LE(fileName)
 	name := make([]byte, 4+len(nameUTF16)) // FileNameInformation
 	putle32(name, 0, uint32(len(nameUTF16)))
 	copy(name[4:], nameUTF16)

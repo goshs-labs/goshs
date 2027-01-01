@@ -1,6 +1,7 @@
 // ══ FILE OPERATIONS ══
 import { ST, esc, fmtBytes } from './state.js';
 import { openModal, closeModal, toast } from './modals.js';
+import { rowURL } from './context-menu.js';
 
 export function navigateTo(path) {
   window.location.href = path;
@@ -199,10 +200,12 @@ export function sortTable(col) {
   }
 }
 
-function toggleAllChecks(el) {
-  document
-    .querySelectorAll(".row-check-item")
-    .forEach((c) => (c.checked = el.checked));
+export function toggleAllChecks(el) {
+  // Only select rows the filter shows: bulk delete acts on the selection, so a
+  // hidden row must not be picked up. Unchecking clears every row.
+  document.querySelectorAll(".row-check-item").forEach((c) => {
+    c.checked = el.checked && c.closest("tr").style.display !== "none";
+  });
   updateBulkBar();
 }
 export function updateBulkBar() {
@@ -250,36 +253,46 @@ export function downloadBulk() {
   updateBulkBar();
   downloadSelected();
 }
-function deleteSelected() {
+export function deleteSelected() {
   const vals = getSelectedValues();
   if (!vals.length) return;
   if (!confirm(`Delete ${vals.length} item(s)?`)) return;
-  Promise.all(vals.map((val) => deleteFile(val, true)))
-    .then(() => location.reload())
-    .catch(() => toast("Delete failed", "error"));
+  // Reload only once every request has finished, a reload aborts the others.
+  Promise.allSettled(vals.map((val) => requestDelete(rowURL(val)))).then(
+    (results) => {
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (!failed) {
+        location.reload();
+        return;
+      }
+      toast(`${failed} of ${vals.length} item(s) could not be deleted`, "error");
+      setTimeout(() => location.reload(), 2000);
+    },
+  );
 }
 function getCsrfToken() {
   const meta = document.querySelector('meta[name="csrf-token"]');
   return meta ? meta.getAttribute("content") : "";
 }
-export function deleteFile(path, bulk) {
-  let ok;
-  !bulk
-    ? (ok = confirm("Do you really want to delete the file or directory?"))
-    : (ok = true);
-
-  if (ok) {
-    var url = "";
-    location.protocol !== "https:"
-      ? (url = "http://" + window.location.host + path)
-      : (url = "https://" + window.location.host + path);
-    fetch(url, {
-      method: "DELETE",
-      headers: { "X-CSRF-Token": getCsrfToken() },
-    })
-      .then(() => location.reload())
-      .catch(() => toast("Delete failed", "error"));
-  }
+// requestDelete sends the DELETE for an already encoded path (see rowURL) and
+// rejects when the server refuses it.
+function requestDelete(url) {
+  return fetch(window.location.origin + url, {
+    method: "DELETE",
+    headers: { "X-CSRF-Token": getCsrfToken() },
+  }).then((r) => {
+    if (!r.ok) throw new Error(`delete failed: ${r.status}`);
+  });
+}
+export function deleteFile(url) {
+  if (!confirm("Do you really want to delete the file or directory?")) return;
+  requestDelete(url)
+    .then(() => location.reload())
+    .catch(() => toast("Delete failed", "error"));
+}
+// deleteRow deletes the entry of the table row that holds btn.
+export function deleteRow(btn) {
+  deleteFile(rowURL(btn.closest("tr").dataset.value));
 }
 
 // ══ UPLOAD ══

@@ -73,7 +73,9 @@ was not called first, so direct callers keep working. Coverage: `httpserver`
 | Interactive terminal dashboard | `tui/` | `--tui`; see "TUI" below |
 
 Full flag/field list is the source of truth in `options/options.go` (`type Options struct`).
-Repeatable flags use `stringSliceFlag` (e.g. `--tpl-var`).
+Repeatable flags use `stringSliceFlag` (e.g. `--tpl-var`). goshs takes no positional
+arguments: `checkLeftoverArgs` refuses to start on any, because the flag package silently
+drops everything behind the first one (`-o -b user:pass` started without auth, #417).
 
 ### CHECKLIST: adding a new flag / protocol / server
 
@@ -144,6 +146,9 @@ maintenance), not packaging constraints.
   `main.min.js?static`, plus vendored libs (marked, purify, highlight, xterm + addons).
 - **Server→JS data passing:** done via `<meta>` tags injected into the template
   (e.g. TTL countdown), read by JS at load. There is no JSON config endpoint for this.
+- **Inline handlers** (`onclick="foo()"` in `index.html`) only work if `globals.js` assigns
+  `foo` to `window`; otherwise esbuild drops the function and the button is dead (#420).
+  Guarded by `TestIndexHandlersExposedInBundle`.
 - JS modules of note: `catcher.js` (shells + generator), `collab.js` (collaborator),
   `share.js`, `chat.js`, `files.js`, `preview.js`, `ws.js`, `state.js`,
   `modals.js`, `context-menu.js`, `theme.js`, `cli.js`, `globals.js`, `main.js` (entry).
@@ -315,7 +320,9 @@ matching update.
   walker) see canonical names already, so they use the normalized `blockListed`/
   `isACLFileName` directly. The **create side** goes through the same helpers:
   `containsACLName` (multipart upload, mkdir, `ProtocolACL.Allowed`) compares each
-  component via `isACLFileName`, and the HTTP `put()`/`deleteFile()` `.goshs` guards use
+  component via `isACLFileName`, `upload()` additionally runs the path-aware
+  `containsACLAlias` (an 8.3 `GOSHS~1` part replaced the ACL; GHSA-859g-8q3v-xc47, declined
+  as out of scope, fixed as a bug; `TestUpload_GoshsShortName_Blocked`), and the HTTP `put()`/`deleteFile()` `.goshs` guards use
   `isACLFilePath` — an exact-spelling compare there let an anonymous `PUT /.goshs.` (or a
   multipart `filename=.goshs.`) create/overwrite the real ACL on Windows,
   **GHSA-8v6q-gvgc-m3vq** (dup **GHSA-fqxq-xh82-pcgh**). Regression tests (symlink-reproduced
@@ -537,6 +544,17 @@ matching update.
   `earlyBreakParameters`: share token → 403, `--invisible` → dropped connection,
   `--silent` → 404, `--upload-only` → 403. The web UI renders every result field via
   `esc()`. Tests: `httpserver/search_test.go` (each guard mutation-checked).
+- **`-hw`/`--hide-webroot` (#418) means no client-facing output carries a host path.**
+  HTTP: page title/header/CLI prompt show `webroot`, `?goshs-info` masks every path field,
+  `?json` drops symlink targets, webhooks go through `FileServer.displayPath`, and
+  `handleError` replaces any message that `utils.MentionsPath` flags with the plain status
+  text (so a blocked file still reads like a missing one). FTP and SFTP send `err.Error()`
+  to the client, so `hidePathFs` / `hidePathHandler` (`{ftpserver,sftpserver}/hidepath.go`)
+  wrap the whole driver and pass every error through `utils.HidePaths`; SFTP also starts in
+  `/` instead of the real webroot. SMB's share root reports `\` as its name
+  (`handleName`). TFTP replies are constant strings. Logs, the TUI and `-c` command output
+  still show paths. A new route, info field or protocol must honour the flag. Tests:
+  `httpserver/hide_webroot_test.go`, `{ftpserver,sftpserver,smbserver,utils}/hidepath_test.go`.
 - **Chat routes honour the webroot's `.goshs` ACL.** `?chatUpload` goes through
   `prepareWrite(<webroot>/.goshs-chat)` (the resolver skips the not-yet-existing dir, so the
   webroot ACL governs) and `?chatDown` through `webrootACLSatisfied` — chat upload used to

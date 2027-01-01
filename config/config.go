@@ -54,6 +54,7 @@ type Config struct {
 	NoDelete            bool     `json:"no_delete"`
 	Verbose             bool     `json:"verbose"`
 	Silent              bool     `json:"silent"`
+	HideWebroot         bool     `json:"hide_webroot"`
 	Invisible           bool     `json:"invisible"`
 	RunningUser         string   `json:"running_user"`
 	CLI                 bool     `json:"cli"`
@@ -154,6 +155,7 @@ func LoadConfig(opts *options.Options) (*options.Options, error) {
 	opts.NoDelete = cfg.NoDelete
 	opts.Verbose = cfg.Verbose
 	opts.Silent = cfg.Silent
+	opts.HideWebroot = cfg.HideWebroot
 	opts.DropUser = cfg.RunningUser
 	opts.CLI = cfg.CLI
 	opts.Embedded = cfg.Embedded
@@ -236,6 +238,7 @@ func PrintExample() (string, error) {
 		NoDelete:            false,
 		Verbose:             false,
 		Silent:              false,
+		HideWebroot:         false,
 		Invisible:           false,
 		RunningUser:         "",
 		CLI:                 false,
